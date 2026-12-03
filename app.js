@@ -299,7 +299,7 @@
     return { ...result, due: +result.due, last_review: +result.last_review };
   }
 
-  const dailyWordTarget = () => Math.max(0, Math.min(80, Number(META.dailyWordTarget) || 0));
+  const dailyWordTarget = () => Math.max(0, Math.min(4 * REQUESTS_PER_ROUND, Number(META.dailyWordTarget) || 0));
   const studyDayKey = (ts) => new Date(ts + 8 * 60 * MIN).toISOString().slice(0, 10);
 
   function dailyCoverage(t = now()) {

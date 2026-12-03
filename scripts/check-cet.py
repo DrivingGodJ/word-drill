@@ -191,23 +191,23 @@ with contextlib.redirect_stdout(io.StringIO()):
     progress['words']['candidate1'] = {'stage': 'recognize', 'due': 0}
     assert cet.daily_capacity(words, progress, at) == {'seen': 10, 'due': 20, 'fresh': 20}
     pool = []
-    for i in range(40):
+    for i in range(120):
         candidate = copy.deepcopy(item)
         candidate.update(id=f'candidate{i}', word=f'candidate{i}', example=f'The candidate{i} was selected by the committee.')
         pool.append((3, 8, candidate))
     # 48-hour history no longer blocks the explicitly configured daily target.
     state = {'added': [{'at': at.isoformat(), 'word': 'old'}]*14, 'rejected': []}
-    data = {'meta': {'dailyWordTarget': 80}, 'words': words}
+    data = {'meta': {'dailyWordTarget': 160}, 'words': words}
     original_words, original_progress = copy.deepcopy(words), copy.deepcopy(progress)
     with patch.object(cet, 'build_scored_candidates', return_value=pool):
         pending, added = cet.plan_update(data, [], state, progress, at=at)
-    assert len(added) == 30 and {'candidate0', 'candidate1'}.isdisjoint(added)
+    assert len(added) == 110 and {'candidate0', 'candidate1'}.isdisjoint(added)
     assert {tuple(w['tags']) for w in data['words'] if w['word'] in added} == {('只认',)}
     assert {record['level'] for record in state['added'][14:]} == {'CET6'}
-    assert sum(cet.daily_capacity(data['words'], progress, at).values()) == 80
+    assert sum(cet.daily_capacity(data['words'], progress, at).values()) == 160
     assert progress == original_progress
     assert all(w in data['words'] for w in original_words)
-    assert len(state['added']) == 44, 'preserve all earlier ingestion history'
+    assert len(state['added']) == 124, 'preserve all earlier ingestion history'
     before = copy.deepcopy((data, state))
     with patch.object(cet, 'build_scored_candidates', side_effect=AssertionError('no source needed')):
         assert cet.plan_update(data, pending, state, progress, at=at)[1] == []
