@@ -14,7 +14,7 @@ Set your daily new-word quota and retention target, then start a session. Recall
 
 **Learning rules:** FSRS-6 uses the bundled `ts-fsrs 5.4.2`. Target retention defaults to 90%, adjustable from 80–95%; it is a model target, not guaranteed accuracy. Promotion defaults to independent correct answers on 3 different days, plus stability of 7 days for recognition or 21 for spelling. These are this app's thresholds, not FSRS or Anki defaults.
 
-**Daily word preparation:** the current `meta.dailyWordTarget: 80` enables a server task at 06:00 Beijing time. It fills the gap after counting today's practiced words, currently due words and unseen stock. It does not require learning 80 words every day. Insufficient source material leaves a reported shortfall; unsynced offline practice cannot be counted. See the detailed reference for the older candidate mode and server setup.
+**Daily word preparation:** the current `meta.dailyWordTarget: 160` enables a server task at 06:00 Beijing time. It fills the gap after counting today's practiced words, currently due words and unseen stock. It prepares enough vocabulary for four daily rounds of up to 40 questions each. Insufficient source material leaves a reported shortfall; unsynced offline practice cannot be counted. See the detailed reference for the older candidate mode and server setup.
 
 **Device synchronization:** create a separate private repository. On each device, enter its owner, repository, file path (default `progress.json`) and a fine-grained token granting Contents read/write only to that repository. Tokens remain in that browser's `localStorage` and are sent only to GitHub's API; never place them in the public vocabulary repository. Test Connection checks access, branch and file permissions.
 

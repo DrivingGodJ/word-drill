@@ -7,7 +7,7 @@ python3 scripts/add-cet-words.py --repo /path/to/clean/main/checkout
 python3 scripts/add-cet-words.py --repo /var/lib/worddrill/repo --progress-repo /var/lib/worddrill/progress.git --dry-run
 
 直接读取 WordDrill 公开四级、六级词表，优先选难度高且资料齐全的词。
-词库 meta.dailyWordTarget=80 时按缺口直接入库，保留历史拒绝与质量门槛。
+词库设置 meta.dailyWordTarget 后按缺口直接入库，保留历史拒绝与质量门槛。
 未设目标时，--force 只跳过候选储备判断，不跳过旧模式的入库限制。
 依赖 Python 标准库与 Git；本机可复用 gh 登录，服务器可用仓库部署密钥；无需模型。
 """
@@ -41,6 +41,7 @@ DATA_REPO = PROGRESS_REPO
 PROGRESS_FILE = 'progress.json'
 WINDOW_DAYS, LIMIT, MIN_FRESH, BATCH_SIZE = 2, 7, 15, 10
 MAX_SUPPLY = 14
+MAX_DAILY_WORD_TARGET = 160
 def gh(endpoint: str, allow_404: bool = False, accept: str = 'application/vnd.github+json') -> str:
     if shutil.which('gh') is None:
         request = urllib.request.Request(f'https://api.github.com/{endpoint}',
@@ -327,8 +328,8 @@ def plan_update(data: dict, pending: list[dict], state: dict, progress: dict,
                 min_fresh=MIN_FRESH, batch_size=BATCH_SIZE, force=False, at=None) -> tuple[list[dict], list[str]]:
     at = at or datetime.now(timezone.utc)
     target = data.get('meta', {}).get('dailyWordTarget', 0)
-    if type(target) is not int or not 0 <= target <= 80:
-        raise ValueError('dailyWordTarget 必须是 0～80 的整数，停止补词。')
+    if type(target) is not int or not 0 <= target <= MAX_DAILY_WORD_TARGET:
+        raise ValueError(f'dailyWordTarget 必须是 0～{MAX_DAILY_WORD_TARGET} 的整数，停止补词。')
     if target:
         return fill_daily_target(data, pending, state, progress, at, target)
     words = data['words']
