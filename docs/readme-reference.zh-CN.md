@@ -33,7 +33,7 @@ python3 scripts/add-cet-words.py --repo /本地数据副本 --data-repository ow
 
 定时服务只给明确配置的数据仓库补词，从同一仓库读取 `progress.json`，只提交词库、候选及补词历史。期中等固定词表不配置自动补词服务。`meta.dailyWordTarget=80` 按今日已练、当前到期、未学词的不同词数补足。
 
-优先使用高难度候选。高难度候选用完后再补中等难度词，两档都要求词性、中文释义、完整中英例句和词书中带日期的考试收录记录。新词标签按现行词库格式写为 `拼写` 或 `只认`，考试级别单独记录在选词信息和补词历史中。
+自动补词读取 [WordDrill 公开词表](https://github.com/DrivingGodJ/worddrill-wordlists) 中的 `wordlists/cet4.json` 和 `wordlists/cet6.json`，优先选择难度较高、资料完整的词。两表重叠的词按四级要求拼写。私人库以原有 ID 和词头去重，跳过历史拒绝词。新词标签为 `拼写` 或 `只认`，来源记在选词信息和补词历史中。
 
 日程保持北京时间 06:00，`Persistent=false`。重启后等待下次定时检查。
 
