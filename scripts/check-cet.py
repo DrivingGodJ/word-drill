@@ -3,7 +3,6 @@
 import contextlib
 import copy
 import base64
-import hashlib
 import importlib.util
 import io
 import json
@@ -20,8 +19,8 @@ s.loader.exec_module(cet)
 # Servers need no personal token or gh installation for public dictionary data.
 with patch.object(cet.shutil, 'which', return_value=None), patch.object(
         cet.urllib.request, 'urlopen', return_value=io.BytesIO(b'{"public": true}')) as request:
-    assert json.loads(cet.gh('repos/kajweb/dict/contents/book')) == {'public': True}
-    assert request.call_args.args[0].full_url == 'https://api.github.com/repos/kajweb/dict/contents/book'
+    assert json.loads(cet.gh('repos/DrivingGodJ/worddrill-wordlists/contents/wordlists/cet4.json')) == {'public': True}
+    assert request.call_args.args[0].full_url.endswith('/contents/wordlists/cet4.json')
 with patch.object(cet.shutil, 'which', return_value=None), patch.object(
         cet.urllib.request, 'urlopen', side_effect=cet.urllib.error.HTTPError('url', 404, 'missing', {}, None)):
     assert cet.gh('missing', allow_404=True) == ''
@@ -56,52 +55,45 @@ for results in [['git@github.com:other/repo.git'],
         except SystemExit:
             assert not any(c.args[0] == 'show' for c in mocked.call_args_list)
 
-with tempfile.TemporaryDirectory() as folder:
-    raw = b'book fixture'
-    sha = hashlib.sha1(f'blob {len(raw)}\0'.encode() + raw).hexdigest()
-    index = [{'name': '1_CET4_1.zip', 'sha': sha}]
-    with patch.object(cet, 'CACHE_DIR', Path(folder)), patch.object(cet, 'book_index', return_value=index), patch.object(
-            cet, 'gh', return_value=json.dumps({'content': base64.b64encode(raw).decode()})) as api:
-        assert cet.download_books(r'.*')[0].read_bytes() == raw
-        assert api.call_args.args == (f'repos/kajweb/dict/git/blobs/{sha}',)
-        cet.download_books(r'.*')
-        assert api.call_count == 1, 'verified cached books need no download'
-    with patch.object(cet, 'CACHE_DIR', Path(folder)), patch.object(cet, 'book_index', return_value=index), patch.object(
-            cet, 'gh', return_value=json.dumps({'content': base64.b64encode(b'wrong').decode()})):
-        (Path(folder)/index[0]['name']).write_bytes(b'old invalid cache')
-        try:
-            cet.download_books(r'.*')
-            assert False, 'a mismatched blob must never replace the cache'
-        except SystemExit:
-            assert (Path(folder)/index[0]['name']).read_bytes() == b'old invalid cache'
 at = datetime(2026, 10, 8, 4, tzinfo=timezone.utc)
 item = {'id': 'proficient', 'word': 'proficient', 'pos': 'adj.', 'meaning': '熟练的',
         'example': 'He is a proficient typist who rarely makes mistakes.', 'exampleZh': '他是一名熟练的打字员，很少出错。',
-        'collocations': ['proficient in English'], 'tags': ['CET6'], 'selection': {'version': 2, 'examSources': ['CET6 · 2016.6']}}
+        'collocations': ['proficient in English'], 'tags': ['CET6'], 'difficulty': 4}
+
+# The API must request raw file contents for the public tables, which exceed 1 MB.
+with patch.object(cet, 'gh', return_value=json.dumps({'words': [item]})) as api:
+    assert cet.load_public_words('wordlists/cet6.json') == [item]
+    api.assert_called_once_with('repos/DrivingGodJ/worddrill-wordlists/contents/wordlists/cet6.json?ref=main',
+                                accept='application/vnd.github.raw+json')
+
+# Use the app's public-format fields without requiring the former exam metadata.
+def public_word(word, difficulty=3, **overrides):
+    return {**item, 'id': word, 'word': word, 'example': f'The word {word} is used in this example.',
+            'difficulty': difficulty, 'freq': 13000, **overrides}
+
+overlap = public_word('overlap', tags=['只认'])
+bad_cet4 = public_word('transfer', example='')
+transfer = public_word('transfer')
+cet4 = [overlap, bad_cet4, public_word('malformed', meaning='')]
+cet6 = [public_word('OVERLAP', 5, id='overlap'), transfer, item]
+with patch.object(cet, 'load_public_words', side_effect=[cet4, cet6]) as load:
+    pool = cet.build_scored_candidates()
+    assert [call.args[0] for call in load.call_args_list] == ['wordlists/cet4.json', 'wordlists/cet6.json']
+    assert pool[0][2]['id'] == 'proficient', 'prioritize the public difficulty field'
+    entries = {w['id']: w for _, _, w in pool}
+    assert len(pool) == len(entries) == 3
+    assert entries['overlap']['word'] == 'overlap' and entries['overlap']['tags'] == ['拼写']
+    assert entries['transfer']['tags'] == ['拼写'] and entries['transfer']['selection']['level'] == 'CET6'
+    assert entries['proficient']['tags'] == ['只认'] and entries['proficient']['difficulty'] == 4
+    assert entries['overlap']['freq'] == 13000
+    assert overlap['tags'] == ['只认'] and 'selection' not in overlap
+
 # Avoid network even when the planner tries to refill the candidate reserve.
 cet.build_scored_candidates = lambda: []
-cet.upgrade_pending = lambda words: None
-
 assert cet.complete_sentence(item['example'], item['word'])
 assert not cet.complete_sentence('a proficient typist', 'proficient')
 assert not cet.complete_sentence('...He is a proficient typist...', 'proficient')
 assert not cet.complete_sentence('A carpet arrived at the house.', 'car')
-assert cet.difficulty_score('unknown', 'CET6', {}) < cet.difficulty_score('rare', 'CET6', {'rare': 30000})
-assert cet.difficulty_score('widely', 'CET6', {'widely': 13000, 'wide': 2000}) < cet.MIN_DIFFICULTY
-raw = {'headWord': 'advisable', 'bookId': 'CET4_2', 'content': {'word': {'content': {
-    'sentence': {'sentences': [{'sContent': 'It is advisable to leave early.', 'sCn': '早点离开是明智的。'}]},
-    'trans': [{'pos': 'n', 'tranCn': '明智的'}],
-    'realExamSentence': {'sentences': [{'sContent': 'It is advisable to leave early.', 'sourceInfo': {'level': 'CET4', 'year': '2016.6'}}]}
-}}}}
-better = copy.deepcopy(raw); better['bookId'] = 'CET4_3'
-better['content']['word']['content']['trans'] = [{'pos': 'adj', 'tranCn': '明智的', 'tranOther': 'wise'}]
-assert cet.source_item('advisable', [('CET4', raw), ('CET4', better)])['pos'] == 'adj.'
-assert cet.source_item('advisable', [('CET4', raw), ('CET4', better)])['tags'] == ['拼写']
-assert cet.to_worddrill_entry(raw, 'CET6')['tags'] == ['只认']
-assert cet.exam_sources([{'content': {'word': {'content': {'realExamSentence': {'sentences': [
-    {'sContent': 'He is proficient.', 'sourceInfo': {'level': 'CET6', 'year': '2016.6', 'paper': '第二套'}},
-    {'sContent': 'A proficient worker.', 'sourceInfo': {'level': 'CET6', 'year': '2016.6', 'paper': '第二套'}}
-]}}}}}], 'proficient') == ['CET6 · 2016.6 · 第二套']
 assert cet.quota_left({'added': [{'at': (at - timedelta(hours=48)).isoformat()}]}, at) == (7, 0)
 assert cet.quota_left({'added': [{'at': (at - timedelta(hours=47)).isoformat()}] * 7}, at) == (0, 7)
 try:
@@ -196,6 +188,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     for i in range(30, 40):
         progress['words'][f'd{i}'] = {'stage': 'recognize', 'due': (at+timedelta(days=1)).timestamp()*1000}
     progress['words']['orphan'] = {'stage': 'recognize', 'due': 0}
+    progress['words']['candidate1'] = {'stage': 'recognize', 'due': 0}
     assert cet.daily_capacity(words, progress, at) == {'seen': 10, 'due': 20, 'fresh': 20}
     pool = []
     for i in range(40):
@@ -208,7 +201,9 @@ with contextlib.redirect_stdout(io.StringIO()):
     original_words, original_progress = copy.deepcopy(words), copy.deepcopy(progress)
     with patch.object(cet, 'build_scored_candidates', return_value=pool):
         pending, added = cet.plan_update(data, [], state, progress, at=at)
-    assert len(added) == 30 and 'candidate0' not in added
+    assert len(added) == 30 and {'candidate0', 'candidate1'}.isdisjoint(added)
+    assert {tuple(w['tags']) for w in data['words'] if w['word'] in added} == {('只认',)}
+    assert {record['level'] for record in state['added'][14:]} == {'CET6'}
     assert sum(cet.daily_capacity(data['words'], progress, at).values()) == 80
     assert progress == original_progress
     assert all(w in data['words'] for w in original_words)
@@ -222,7 +217,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     assert cet.plan_update(enough, [], {'added': []}, progress, at=at)[1] == []
     # Exhaustion and duplicate candidates never invent filler or count duplicates.
     data = {'meta': {'dailyWordTarget': 80}, 'words': []}
-    with patch.object(cet, 'build_scored_candidates', return_value=[pool[1], pool[1]]):
+    with patch.object(cet, 'build_scored_candidates', return_value=[pool[2], pool[2]]):
         assert len(cet.plan_update(data, [], {'added': []}, progress, at=at)[1]) == 1
     boundary = datetime(2026, 10, 8, 16, tzinfo=timezone.utc)
     progress = {'words': {'x': {'stage': 'recognize', 'lastSeen': boundary.timestamp()*1000 - 1,
@@ -234,6 +229,10 @@ with contextlib.redirect_stdout(io.StringIO()):
     progress['words']['x'] = {'stage': 'mastered', 'masteredBy': 'recognize', 'due': (at+timedelta(days=1)).timestamp()*1000}
     assert cet.daily_capacity([{'id': 'x', 'tags': ['拼写']}], progress, at)['due'] == 1
     assert cet.daily_capacity([{'id': 'x', 'tags': ['只认']}], progress, at)['due'] == 0
+    progress['settings'] = {'spelling': 'off'}
+    assert cet.daily_capacity([{'id': 'x', 'tags': ['拼写']}], progress, at)['due'] == 0
+    progress['settings'] = {'spelling': 'all'}
+    assert cet.daily_capacity([{'id': 'x', 'tags': ['只认']}], progress, at)['due'] == 1
 
 # Manual entry paths override a CET6 label without replacing the existing word/ID.
 with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
@@ -305,7 +304,7 @@ with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.Stri
             real_run(['git','-C',str(phone),'push','origin','main'],check=True,capture_output=True)
         return real_run(args, **kwargs)
     with patch.object(race, 'git', side_effect=checked_git), patch.object(subprocess, 'run', side_effect=run_with_phone_update), patch.object(
-            race, 'build_scored_candidates', side_effect=AssertionError('approved fixture needs no source')):
+            race, 'build_scored_candidates', return_value=[(4, 1, {**item, 'tags': ['只认']})]):
         sys.argv = ['check', '--repo', str(worker)]
         race.main()
     assert raced and json.loads(command('--git-dir', origin, 'show', 'main:progress.json')) == incoming
