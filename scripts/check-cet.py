@@ -197,20 +197,21 @@ with contextlib.redirect_stdout(io.StringIO()):
         pool.append((3, 8, candidate))
     # 48-hour history no longer blocks the explicitly configured daily target.
     state = {'added': [{'at': at.isoformat(), 'word': 'old'}]*14, 'rejected': []}
-    data = {'meta': {'dailyWordTarget': 160}, 'words': words}
+    data = {'meta': {'dailyWordTarget': 80}, 'words': words}
     original_words, original_progress = copy.deepcopy(words), copy.deepcopy(progress)
     with patch.object(cet, 'build_scored_candidates', return_value=pool):
-        pending, added = cet.plan_update(data, [], state, progress, at=at)
+        pending, added = cet.plan_update(data, [], state, progress, at=at, daily_target=160)
     assert len(added) == 110 and {'candidate0', 'candidate1'}.isdisjoint(added)
     assert {tuple(w['tags']) for w in data['words'] if w['word'] in added} == {('只认',)}
     assert {record['level'] for record in state['added'][14:]} == {'CET6'}
     assert sum(cet.daily_capacity(data['words'], progress, at).values()) == 160
+    assert data['meta']['dailyWordTarget'] == 80, 'server override leaves client settings alone'
     assert progress == original_progress
     assert all(w in data['words'] for w in original_words)
     assert len(state['added']) == 124, 'preserve all earlier ingestion history'
     before = copy.deepcopy((data, state))
     with patch.object(cet, 'build_scored_candidates', side_effect=AssertionError('no source needed')):
-        assert cet.plan_update(data, pending, state, progress, at=at)[1] == []
+        assert cet.plan_update(data, pending, state, progress, at=at, daily_target=160)[1] == []
     assert (data, state) == before, 'same-day rerun is a no-op'
     # Enough reviews need no new words; failed/stale reads are already checked above.
     enough = {'meta': {'dailyWordTarget': 20}, 'words': original_words}

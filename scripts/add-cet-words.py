@@ -7,7 +7,8 @@ python3 scripts/add-cet-words.py --repo /path/to/clean/main/checkout
 python3 scripts/add-cet-words.py --repo /var/lib/worddrill/repo --progress-repo /var/lib/worddrill/progress.git --dry-run
 
 直接读取 WordDrill 公开四级、六级词表，优先选难度高且资料齐全的词。
-词库设置 meta.dailyWordTarget 后按缺口直接入库，保留历史拒绝与质量门槛。
+服务器通过 --daily-target 或 WORDDRILL_CET_DAILY_TARGET 设置备词目标，未配置时沿用词库元数据。
+按缺口直接入库，保留历史拒绝与质量门槛。
 未设目标时，--force 只跳过候选储备判断，不跳过旧模式的入库限制。
 依赖 Python 标准库与 Git；本机可复用 gh 登录，服务器可用仓库部署密钥；无需模型。
 """
@@ -19,6 +20,7 @@ import fcntl
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -325,11 +327,12 @@ def fill_daily_target(data: dict, pending: list[dict], state: dict, progress: di
 
 
 def plan_update(data: dict, pending: list[dict], state: dict, progress: dict,
-                min_fresh=MIN_FRESH, batch_size=BATCH_SIZE, force=False, at=None) -> tuple[list[dict], list[str]]:
+                min_fresh=MIN_FRESH, batch_size=BATCH_SIZE, force=False, at=None,
+                *, daily_target: int | None = None) -> tuple[list[dict], list[str]]:
     at = at or datetime.now(timezone.utc)
-    target = data.get('meta', {}).get('dailyWordTarget', 0)
+    target = data.get('meta', {}).get('dailyWordTarget', 0) if daily_target is None else daily_target
     if type(target) is not int or not 0 <= target <= MAX_DAILY_WORD_TARGET:
-        raise ValueError(f'dailyWordTarget 必须是 0～{MAX_DAILY_WORD_TARGET} 的整数，停止补词。')
+        raise ValueError(f'每日备词目标必须是 0～{MAX_DAILY_WORD_TARGET} 的整数，停止补词。')
     if target:
         return fill_daily_target(data, pending, state, progress, at, target)
     words = data['words']
@@ -391,6 +394,8 @@ def main() -> None:
     ap.add_argument('--dry-run', action='store_true', help='只预演，不拉取词库、不改数据、不提交；可更新下载缓存')
     ap.add_argument('--no-commit', action='store_true', help='只写本地文件，不拉取、提交或推送')
     ap.add_argument('--force', action='store_true', help='强制准备候选，仍保留所有入库限制')
+    ap.add_argument('--daily-target', type=int, default=os.environ.get('WORDDRILL_CET_DAILY_TARGET'),
+                    help='脚本独立的每日备词目标，以不同词计数。0 使用候选确认模式。')
     ap.add_argument('--min-fresh', type=int, default=MIN_FRESH)
     ap.add_argument('--batch-size', type=int, default=BATCH_SIZE)
     src = ap.add_mutually_exclusive_group()
@@ -398,6 +403,8 @@ def main() -> None:
     src.add_argument('--progress-file', help='使用本地完整进度，不访问私有仓库')
     src.add_argument('--decisions-file', help='兼容本地 {approved:[], rejected:[]}，未学词数按全新存档计算')
     args = ap.parse_args()
+    if args.daily_target is not None and not 0 <= args.daily_target <= MAX_DAILY_WORD_TARGET:
+        ap.error(f'--daily-target 必须在 0～{MAX_DAILY_WORD_TARGET} 内。')
     if args.min_fresh < 1 or not 1 <= args.batch_size <= 50:
         ap.error('min-fresh 必须为正数，batch-size 必须在 1～50 内。')
     if (args.progress_file or args.decisions_file) and not (args.dry_run or args.no_commit):
@@ -423,7 +430,7 @@ def main() -> None:
         raise ValueError('词库或候选格式错误，停止补词。')
     originals = [json.dumps(v, sort_keys=True, ensure_ascii=False) for v in (data, pending_data.get('words', []), state)]
     pending, added = plan_update(data, pending_data['words'], state, load_progress(args),
-                                args.min_fresh, args.batch_size, args.force)
+                                args.min_fresh, args.batch_size, args.force, daily_target=args.daily_target)
     values = [data, pending, state]
     changed = [json.dumps(v, sort_keys=True, ensure_ascii=False) != old for v, old in zip(values, originals)]
     if args.dry_run:
