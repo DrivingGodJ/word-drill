@@ -79,6 +79,7 @@ item = {'id': 'proficient', 'word': 'proficient', 'pos': 'adj.', 'meaning': '熟
         'example': 'He is a proficient typist who rarely makes mistakes.', 'exampleZh': '他是一名熟练的打字员，很少出错。',
         'collocations': ['proficient in English'], 'tags': ['CET6'], 'selection': {'version': 2, 'examSources': ['CET6 · 2016.6']}}
 # Avoid network even when the planner tries to refill the candidate reserve.
+build_scored_candidates = cet.build_scored_candidates
 cet.build_scored_candidates = lambda: []
 cet.upgrade_pending = lambda words: None
 
@@ -98,6 +99,27 @@ better['content']['word']['content']['trans'] = [{'pos': 'adj', 'tranCn': '明�
 assert cet.source_item('advisable', [('CET4', raw), ('CET4', better)])['pos'] == 'adj.'
 assert cet.source_item('advisable', [('CET4', raw), ('CET4', better)])['tags'] == ['拼写']
 assert cet.to_worddrill_entry(raw, 'CET6')['tags'] == ['只认']
+
+# A depleted high-difficulty pool can fall back to qualifying medium words.
+medium = copy.deepcopy(better)
+medium['headWord'] = 'reasonable'
+for key in ('sentence', 'realExamSentence'):
+    sentence = cet.content(medium)[key]['sentences'][0]
+    sentence['sContent'] = sentence['sContent'].replace('advisable', 'reasonable')
+no_exam = copy.deepcopy(medium)
+cet.content(no_exam).pop('realExamSentence')
+with patch.object(cet, 'download_books', return_value=[]), patch.object(cet, 'load_freq_ranks', return_value={
+        'advisable': 26000, 'reasonable': 15000, 'common': 5000, 'unverified': 15000}), patch.object(cet, 'cet_entries', return_value={
+        'reasonable': [('CET4', medium)], 'advisable': [('CET4', better)],
+        'common': [('CET4', medium)], 'unverified': [('CET4', no_exam)]}):
+    pool = build_scored_candidates()
+    assert [row[2]['word'] for row in pool] == ['advisable', 'reasonable']
+    data, state = {'meta': {'dailyWordTarget': 2}, 'words': [copy.deepcopy(pool[0][2])]}, {'added': []}
+    progress = {'words': {}, 'cet': {'approved': [], 'rejected': []}}
+    with patch.object(cet, 'build_scored_candidates', return_value=pool):
+        assert cet.plan_update(data, [], state, progress, at=at)[1] == ['reasonable']
+    assert data['words'][1]['tags'] == ['拼写'] and state['added'][0]['level'] == 'CET4'
+
 assert cet.exam_sources([{'content': {'word': {'content': {'realExamSentence': {'sentences': [
     {'sContent': 'He is proficient.', 'sourceInfo': {'level': 'CET6', 'year': '2016.6', 'paper': '第二套'}},
     {'sContent': 'A proficient worker.', 'sourceInfo': {'level': 'CET6', 'year': '2016.6', 'paper': '第二套'}}
@@ -209,6 +231,8 @@ with contextlib.redirect_stdout(io.StringIO()):
     with patch.object(cet, 'build_scored_candidates', return_value=pool):
         pending, added = cet.plan_update(data, [], state, progress, at=at)
     assert len(added) == 30 and 'candidate0' not in added
+    assert {tuple(w['tags']) for w in data['words'] if w['word'] in added} == {('只认',)}
+    assert {record['level'] for record in state['added'][14:]} == {'CET6'}
     assert sum(cet.daily_capacity(data['words'], progress, at).values()) == 80
     assert progress == original_progress
     assert all(w in data['words'] for w in original_words)
@@ -234,6 +258,10 @@ with contextlib.redirect_stdout(io.StringIO()):
     progress['words']['x'] = {'stage': 'mastered', 'masteredBy': 'recognize', 'due': (at+timedelta(days=1)).timestamp()*1000}
     assert cet.daily_capacity([{'id': 'x', 'tags': ['拼写']}], progress, at)['due'] == 1
     assert cet.daily_capacity([{'id': 'x', 'tags': ['只认']}], progress, at)['due'] == 0
+    progress['settings'] = {'spelling': 'off'}
+    assert cet.daily_capacity([{'id': 'x', 'tags': ['拼写']}], progress, at)['due'] == 0
+    progress['settings'] = {'spelling': 'all'}
+    assert cet.daily_capacity([{'id': 'x', 'tags': ['只认']}], progress, at)['due'] == 1
 
 # Manual entry paths override a CET6 label without replacing the existing word/ID.
 with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):

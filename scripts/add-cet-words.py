@@ -6,8 +6,8 @@ python3 scripts/add-cet-words.py --no-commit --progress-file progress.json
 python3 scripts/add-cet-words.py --repo /path/to/clean/main/checkout
 python3 scripts/add-cet-words.py --repo /var/lib/worddrill/repo --progress-repo /var/lib/worddrill/progress.git --dry-run
 
-只挑有词性、中文释义、完整中英例句和带日期的真题收录记录的难词。
-词频是难度代理；优先真题相关性和实际展示的资料，不让缺词频的词排第一。
+优先选高难度词，库存不足时再选中等难度词。均须有词性、中文释义、完整中英例句和带日期的真题收录记录。
+词频是难度代理；同一难度档内优先真题相关性和实际展示的资料。
 词库 meta.dailyWordTarget=80 时按缺口直接入库，保留历史拒绝与质量门槛。
 未设目标时，--force 只跳过候选储备判断，不跳过旧模式的入库限制。
 依赖 Python 标准库与 Git；本机可复用 gh 登录，服务器可用仓库部署密钥；无需模型。
@@ -45,7 +45,7 @@ DATA_REPO = PROGRESS_REPO
 PROGRESS_FILE = 'progress.json'
 WINDOW_DAYS, LIMIT, MIN_FRESH, BATCH_SIZE = 2, 7, 15, 10
 MAX_SUPPLY = 14
-MIN_DIFFICULTY, MIN_SCORE = 3, 5
+MIN_DIFFICULTY, FALLBACK_DIFFICULTY, MIN_SCORE = 3, 2, 5
 BOOKS = ('CET4', 'CET6')
 # 过滤小学/初中基础词，不推断用户已掌握所有高中词。
 KNOWN_PATTERN = r'^\d+_((PEP)?ChuZhong|PEPXiaoXue\d)_\d+\.zip$'
@@ -165,7 +165,11 @@ def spelling_tag(level: str) -> str:
     return '只认' if level == 'CET6' else '拼写'
 
 
-def word_requires_writing(tags: list[str] | None) -> bool:
+def word_requires_writing(tags: list[str] | None, spelling: str = 'auto') -> bool:
+    if spelling == 'off':
+        return False
+    if spelling == 'all':
+        return True
     t = tags or []
     if '拼写' in t:
         return True
@@ -254,7 +258,10 @@ def source_item(head: str, entries: list[tuple[str, dict]]) -> dict | None:
     _, item = max(usable, key=lambda pair: (quality_score(pair[1]),
                    any(t.get('tranOther') for t in content(pair[0]).get('trans', [])),
                    pair[0].get('bookId', '').endswith('_3')))
-    item['selection'] = {'version': 2, 'source': DICT_REPO,
+    if head == 'trend':
+        # CET4 版缺少例句对应的「趋势」，CET6 版词书补足这一名词义项。
+        item.update(pos='n./vi.', meaning='趋势；倾向；趋向')
+    item['selection'] = {'version': 2, 'source': DICT_REPO, 'level': level,
                          'books': sorted({r.get('bookId', '') for _, r in entries} - {''}),
                          'examSources': sources}
     item['score'] = quality_score(item)
@@ -270,7 +277,7 @@ def build_scored_candidates() -> list[tuple[int, int, dict]]:
             continue
         level = 'CET4' if any(l == 'CET4' for l, _ in entries) else 'CET6'
         diff = difficulty_score(head, level, freq)
-        if diff < MIN_DIFFICULTY:
+        if diff < FALLBACK_DIFFICULTY:
             continue
         item = source_item(head, entries)
         if not item:
@@ -281,9 +288,10 @@ def build_scored_candidates() -> list[tuple[int, int, dict]]:
             item.update(score=score, difficulty=diff)
             out.append((diff, score, item))
     # 真题记录不是完整考试词频；同一篇的多个片段合并，不让重复片段抬高分数。
-    out.sort(key=lambda t: (-min(8, len(t[2]['selection']['examSources'])), -t[1], abs(t[0] - 3),
+    out.sort(key=lambda t: (t[0] < MIN_DIFFICULTY, -min(8, len(t[2]['selection']['examSources'])), -t[1], abs(t[0] - 3),
                            hashlib.sha256(t[2]['id'].encode()).hexdigest()))
-    print(f'基础词排除 {len(excluded)} 个，通过门槛 {len(out)} 个（资料质量优先，词频仅作难度代理）')
+    fallback = sum(diff < MIN_DIFFICULTY for diff, _, _ in out)
+    print(f'排除基础词 {len(excluded)} 个；符合资料要求：高难度 {len(out) - fallback} 个，中等难度 {fallback} 个（含已入库词）')
     return out
 
 
@@ -389,16 +397,25 @@ def eligible(item: dict) -> bool:
             and bool(item.get('selection', {}).get('examSources')))
 
 
+def add_candidate(words: list[dict], state: dict, item: dict, at: datetime) -> None:
+    # 旧候选也以当前词库格式入库，原候选及已有词条不改写。
+    tag = '拼写' if word_requires_writing(item.get('tags')) else '只认'
+    level = item.get('selection', {}).get('level') or ('CET4' if tag == '拼写' else 'CET6')
+    words.append({**item, 'tags': [tag]})
+    state.setdefault('added', []).append({'word': item['word'], 'at': at.isoformat(timespec='seconds'), 'level': level})
+
+
 def daily_capacity(words: list[dict], progress: dict, at: datetime) -> dict:
     """与网页一致：今天已练、现在到期、尚未开始的词各只算一次。"""
     today = at.astimezone(ZoneInfo('Asia/Shanghai')).date()
     timestamp = at.timestamp() * 1000
     counts = {'seen': 0, 'due': 0, 'fresh': 0}
+    spelling = progress.get('settings', {}).get('spelling', 'auto')
     for word in words:
         p = progress['words'].get(word['id'], {})
         stage, due = p.get('stage', 'new'), p.get('due', 0)
         tags = word.get('tags', [])
-        writing = word_requires_writing(tags)
+        writing = word_requires_writing(tags, spelling)
         if writing and stage == 'mastered' and p.get('masteredBy') == 'recognize':
             stage, due = 'write', 0
         seen = p.get('lastSeen', 0)
@@ -422,6 +439,7 @@ def fill_daily_target(data: dict, pending: list[dict], state: dict, progress: di
     rejected = set(ids(state.get('rejected', []), '历史拒绝')) | set(progress['cet']['rejected'])
     state['rejected'] = sorted(rejected)
     added = []
+    local_at = at.astimezone(ZoneInfo('Asia/Shanghai'))
 
     def take(items):
         for item in items:
@@ -430,9 +448,8 @@ def fill_daily_target(data: dict, pending: list[dict], state: dict, progress: di
             if (item['id'] in known_ids | rejected or item['word'].casefold() in known_words
                     or not eligible(item)):
                 continue
-            words.append(item)
+            add_candidate(words, state, item, local_at)
             known_ids.add(item['id']); known_words.add(item['word'].casefold())
-            state.setdefault('added', []).append({'word': item['word'], 'at': at.astimezone(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds'), 'level': item['tags'][0]})
             added.append(item['word'])
             print(f"入库：{item['word']} {item['pos']} {item['meaning']}")
 
@@ -445,10 +462,10 @@ def fill_daily_target(data: dict, pending: list[dict], state: dict, progress: di
             take(item for _, _, item in build_scored_candidates())
     if added:
         words.sort(key=lambda w: w['word'].lower())
-        data['meta']['updated'] = at.astimezone(ZoneInfo('Asia/Shanghai')).date().isoformat()
+        data['meta']['updated'] = local_at.date().isoformat()
     pending = [w for w in pending if w['id'] not in known_ids | rejected and w['word'].casefold() not in known_words]
     if len(added) < missing:
-        print(f'合格词源不足：仍差 {missing - len(added)} 词，未降低资料质量门槛。')
+        print(f'高难度和中等难度候选均不足：仍差 {missing - len(added)} 词。')
     print(f'补词后今日覆盖 {sum(counts.values()) + len(added)}/{target} 个不同词。')
     return pending, added
 
@@ -489,9 +506,8 @@ def plan_update(data: dict, pending: list[dict], state: dict, progress: dict,
     for item in take:
         if item['id'] in known_ids or item['word'].lower() in known_words:
             continue
-        words.append(item)
+        add_candidate(words, state, item, at.astimezone())
         known_ids.add(item['id']); known_words.add(item['word'].lower())
-        state.setdefault('added', []).append({'word': item['word'], 'at': at.astimezone().isoformat(timespec='seconds'), 'level': item['tags'][0]})
         added.append(item['word'])
         print(f"入库：{item['word']} {item['pos']} {item['meaning']}")
     if added:
