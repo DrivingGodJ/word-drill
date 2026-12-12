@@ -34,7 +34,7 @@
         <img src="docs/assets/screenshot-home-light.png" alt="WordDrill Desktop Home Screenshot (auto light/dark)" width="100%" />
       </picture>
       <br />
-      <sub><b>Daily Training Home</b>: Clear due reviews, new-word quota, and mastered count with automatic light/dark adaptation</sub>
+      <sub><b>Daily Training</b> shows how many new words you’ve started, your daily limit, and the mix for your next round.</sub>
     </td>
     <td width="32%" align="center" valign="middle">
       <img src="docs/assets/screenshot-mobile-quiz.png" alt="WordDrill Mobile Quiz Screenshot" width="100%" />
@@ -57,7 +57,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>🧠 FSRS-6 Spacing &amp; Cross-Day Promotion</h3>
-      <p>Powered by bundled <code>ts-fsrs 5.4.2</code>, formal sessions prioritize due reviews. Words advance strictly through <strong>Unseen → Recognition → Spelling → Mastered</strong>.</p>
+      <p>WordDrill uses <code>ts-fsrs 5.4.2</code> to schedule reviews. Each round mixes new words with reviews in earliest-due order. Words that require spelling move to that stage after recognition.</p>
       <p>Promotion demands independent recall on <strong>3+ distinct days</strong> plus <strong>7-day</strong> recognition and <strong>21-day</strong> spelling stability—no same-day cramming shortcuts.</p>
     </td>
   </tr>
@@ -69,14 +69,15 @@
     </td>
     <td width="50%" valign="top">
       <h3>🎛️ Fully Customizable Study &amp; Review Pacing</h3>
-      <p>Tune <strong>daily new-word quota</strong> (0 / 10 / 20 / 40), <strong>three spelling modes</strong> (Deck Default / Force All Spelling / Recognize-Only), and <strong>three review paces</strong> (Light / Standard / Strict, 80–95% retention).</p>
+      <p>Choose a <strong>daily new-word limit</strong> of 0, 10, 20 or 40, or enter any whole number from 0 to 999. A round has up to 40 questions. With 12 new words left for today and enough reviews due, you’ll get 12 new words and 28 reviews.</p>
+      <p>Follow the deck’s spelling rules, practice spelling for every word, or use recognition only. Choose Light, Standard or Strict review pacing.</p>
       <p>Supports per-word <code>拼写</code> / <code>只认</code> tags, with all learning settings synced across devices.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>🎧 Schedule-Safe Extra Drills</h3>
-      <p>Practice anytime with <strong>Review Only</strong>, <strong>Mistake Consolidation</strong>, <strong>Free Practice</strong>, full-sentence <strong>Context Fill</strong>, and speech-driven <strong>Dictation</strong>—all preserving formal FSRS schedules.</p>
+      <p><strong>Review Only</strong> updates the schedule for due words. <strong>Mistake Consolidation</strong>, <strong>Free Practice</strong>, <strong>Context Fill</strong> and <strong>Dictation</strong> leave FSRS intervals unchanged.</p>
     </td>
     <td width="50%" valign="top">
       <h3>📚 Offline-First PWA &amp; Community Wordlists</h3>

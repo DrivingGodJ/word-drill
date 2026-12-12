@@ -50,7 +50,7 @@
   const NEW_ORDER_LABEL = { balanced: '难易搭配', easy_first: '先易后难', hard_first: '难词优先' };
   const normNewOrder = (v) => (NEW_ORDER_MODES.includes(v) ? v : 'balanced');
   /** 学习参数的合法区间 */
-  const SETTING_RANGE = { newLimit: [0, 40], threshold: [CREDIT_NEED_MIN, CREDIT_NEED_MAX], retention: [80, 95] };
+  const SETTING_RANGE = { newLimit: [0, 999], threshold: [CREDIT_NEED_MIN, CREDIT_NEED_MAX], retention: [80, 95] };
 
   function clampSetting(k, v) {
     const r = SETTING_RANGE[k];
@@ -299,24 +299,19 @@
     return { ...result, due: +result.due, last_review: +result.last_review };
   }
 
-  const dailyWordTarget = () => Math.max(0, Math.min(80, Number(META.dailyWordTarget) || 0));
-  const studyDayKey = (ts) => new Date(ts + 8 * 60 * MIN).toISOString().slice(0, 10);
+  // 首次答错也算学过，之后按到期时间复习，不再占用新词额度。
+  const isUnseen = (p) => p.stage === 'new' && !p.introducedAt;
 
-  function dailyCoverage(t = now()) {
-    const today = studyDayKey(t);
-    let seen = 0, due = 0;
-    for (const w of WORDS) {
-      const p = progressOf(w.id);
-      if (p.lastSeen && studyDayKey(p.lastSeen) === today) seen++;
-      else if ((p.stage !== 'new' || p.introducedAt) && p.due <= t) due++;
-    }
-    return { seen, due };
+  function introducedToday(t = now()) {
+    const date = new Date(t);
+    const start = date.setHours(0, 0, 0, 0);
+    const end = date.setDate(date.getDate() + 1);
+    return Object.values(store.words).reduce((n, p) =>
+      n + (p.introducedAt >= start && p.introducedAt < end ? 1 : 0), 0);
   }
 
-  function newAllowance(t = now()) {
-    const started = Object.values(store.words).filter((p) => p.introducedAt && dayKey(p.introducedAt) === dayKey(t)).length;
-    const { seen, due } = dailyCoverage(t);
-    return Math.max(0, store.settings.newLimit - started, dailyWordTarget() - seen - due);
+  function newAllowance(t = now(), started = introducedToday(t)) {
+    return Math.max(0, store.settings.newLimit - started);
   }
 
   function grade(id, isCorrect, aided = false, practice = false) {
@@ -327,7 +322,7 @@
     let promoted = false, demoted = false, credited = false;
 
     after.lastSeen = at;
-    if (!practice && before.stage === 'new' && !after.introducedAt) after.introducedAt = at;
+    if (!practice && isUnseen(before)) after.introducedAt = at;
     store.stats.answers++;
     if (isCorrect) store.stats.correct++;
     if (isCorrect) after.correct++;
@@ -1760,6 +1755,42 @@
   }
 
   /* ---------- 会话 ---------- */
+  // 首页预览与实际出题共用同一份规则。只在开练时才给候选词排序。
+  function planRound(t = now(), reviewOnly = false) {
+    const due = [], fresh = [], learned = [];
+    let mastered = 0, nextDue = Infinity, hasMistakes = false;
+    for (const w of WORDS) {
+      const p = progressOf(w.id);
+      if (p.wrong) hasMistakes = true;
+      if (isUnseen(p)) {
+        fresh.push(w);
+        continue;
+      }
+      learned.push(w);
+      if (p.stage === 'mastered') mastered++;
+      if (p.due <= t) due.push({ word: w, due: p.due });
+      else if (p.due < nextDue) nextDue = p.due;
+    }
+    const started = introducedToday(t);
+    const allowance = reviewOnly ? 0 : newAllowance(t, started);
+    // 两类都充足时各占一半。任一类不足，另一类补位，始终尊重当天剩余额度。
+    const newCount = Math.min(fresh.length, allowance,
+      Math.max(Math.floor(REQUESTS_PER_ROUND / 2), REQUESTS_PER_ROUND - due.length));
+    const reviewCount = Math.min(due.length, REQUESTS_PER_ROUND - newCount);
+    return { due, fresh, learned, mastered, nextDue, hasMistakes, started, allowance, newCount, reviewCount };
+  }
+
+  function mixRound(reviews, fresh) {
+    if (!fresh.length || !reviews.length) return reviews.concat(fresh);
+    // 将较少的一类分散到整轮，保留两类各自的顺序。新词再少也在前四题出现。
+    const [base, inserts] = reviews.length >= fresh.length ? [reviews, fresh] : [fresh, reviews];
+    const mixed = base.slice();
+    const interval = (base.length + inserts.length) / inserts.length;
+    const offset = inserts === fresh ? Math.min(3, Math.floor(interval / 2)) : Math.floor(interval / 2);
+    inserts.forEach((w, i) => mixed.splice(offset + Math.floor(i * interval), 0, w));
+    return mixed;
+  }
+
   function startSession(mode = 'learn', ids = null) {
     const t = now();
     const practice = ['practice', 'mistakes', 'context', 'listen'].includes(mode);
@@ -1769,20 +1800,15 @@
       selected = shuffle(WORDS.filter((w) => {
         const p = progressOf(w.id);
         if (mode === 'mistakes') return ids ? ids.includes(w.id) : p.wrong > 0;
-        if (p.stage === 'new' && !p.introducedAt) return false;
+        if (isUnseen(p)) return false;
         return mode !== 'context' || hasFillExample(w);
       }));
     } else {
-      const due = shuffle(WORDS.filter((w) => {
-        const p = progressOf(w.id);
-        return (p.stage !== 'new' || p.introducedAt) && p.due <= t;
-      })).sort((a, b) => progressOf(a.id).due - progressOf(b.id).due);
-      const freshPool = mode === 'review' ? [] : WORDS.filter((w) => {
-        const p = progressOf(w.id);
-        return p.stage === 'new' && !p.introducedAt;
-      });
-      const fresh = mode === 'review' ? [] : selectDailyNewWords(freshPool, newAllowance(t), store.settings.newOrder, t);
-      selected = due.concat(fresh);
+      const plan = planRound(t, mode === 'review');
+      const reviews = shuffle(plan.due).sort((a, b) => a.due - b.due)
+        .slice(0, plan.reviewCount).map((item) => item.word);
+      const fresh = selectDailyNewWords(plan.fresh, plan.newCount, store.settings.newOrder, t);
+      selected = mixRound(reviews, fresh);
     }
     const queue = selected.slice(0, REQUESTS_PER_ROUND).map((w) => w.id);
 
@@ -1863,13 +1889,7 @@
     if (!isCorrect || q.aided) {
       if (!isCorrect) session.missed.add(word.id);
       if (q.aided) session.aided.add(word.id);
-      const insertAt = session.index + 3;
-      if (insertAt <= session.queue.length && insertAt < REQUESTS_PER_ROUND) {
-        session.queue.splice(insertAt, 0, word.id);
-        session.requeued++;
-        session.total = Math.min(session.queue.length, REQUESTS_PER_ROUND);
-        q.requeued = true;
-      }
+      if (!q.retry) queueRetry(q);
     }
 
     renderFeedback(session.current, isCorrect, userAnswer, r);
@@ -1877,6 +1897,23 @@
     if (nextBtn && !nextBtn.hidden && !nextBtn.disabled) nextBtn.focus({ preventScroll: true });
     updateProgress();
     syncNow({ silent: true });
+  }
+
+  function queueRetry(q) {
+    const { queue, index, results } = session;
+    const insertAt = index + 3;
+    if (insertAt > queue.length || insertAt >= REQUESTS_PER_ROUND) return;
+    if (queue.length === REQUESTS_PER_ROUND) {
+      // 满轮时只顺延最靠后的普通复习，不挤掉新词或已承诺的回练。
+      let tail = queue.length - 1;
+      while (tail >= insertAt && (results.has(queue[tail]) || isUnseen(progressOf(queue[tail])))) tail--;
+      if (tail < insertAt) return;
+      queue.splice(tail, 1);
+    }
+    queue.splice(insertAt, 0, q.word.id);
+    session.requeued++;
+    session.total = queue.length;
+    q.requeued = true;
   }
 
   function endSession() {
@@ -1887,7 +1924,8 @@
       missed: session.missed,
       aided: session.aided,
       elapsed: now() - session.startedAt,
-      practice: session.practice
+      practice: session.practice,
+      mode: session.mode
     } : null;
     session = null;
 
@@ -1910,6 +1948,7 @@
 
     renderSummary(stats);
     showPanel('summary');
+    refreshIntro();
 
     if (isCloudBook() && sync && sync.enabled && sync.token) syncNow({ silent: true });
   }
@@ -1934,7 +1973,7 @@
     setTrainingMode(which === 'quiz');
   }
 
-  function refreshActiveBookBar() {
+  function refreshActiveBookBar(mastered) {
     const book = getActiveBookInfo();
     const badge = $('#active-book-badge');
     const nameEl = $('#active-book-name');
@@ -1953,7 +1992,6 @@
     badge.className = `book-badge ${isCloud ? 'book-badge--cloud' : 'book-badge--local'}`;
     const displayName = book?.name || (isCloud && sync?.owner ? `${sync.owner}/${sync.repo}` : '本地词库');
     nameEl.textContent = displayName;
-    const mastered = WORDS.filter((w) => progressOf(w.id).stage === 'mastered').length;
     const pct = WORDS.length ? Math.round((mastered / WORDS.length) * 100) : 0;
     metaEl.textContent = WORDS.length ? `${WORDS.length} 词 · 已掌握 ${pct}%` : '暂无单词';
     const settingsBookName = $('#settings-book-name');
@@ -1963,54 +2001,55 @@
   }
 
   function refreshIntro() {
-    const t = now();
-    let due = 0, fresh = 0, mastered = 0;
-    for (const w of WORDS) {
-      const p = progressOf(w.id);
-      if (p.stage === 'new' && !p.introducedAt) fresh++;
-      else {
-        if (p.due <= t) due++;
-        if (p.stage === 'mastered') mastered++;
-      }
-    }
+    const { due, fresh, learned, mastered, nextDue, hasMistakes, started, allowance, newCount, reviewCount } = planRound();
+    const total = newCount + reviewCount;
+    const limit = store.settings.newLimit;
     const metaCount = $('#meta-count'); if (metaCount) metaCount.textContent = WORDS.length;
     const metaUpdated = $('#meta-updated'); if (metaUpdated) metaUpdated.textContent = META.updated || '—';
     const activeRepoEl = $('#active-repository');
     if (activeRepoEl) activeRepoEl.textContent = isCloudBook() ? `${sync.owner}/${sync.repo}` : '当前未连接云端仓库';
-    $('#stat-due').textContent = due;
-    const remaining = Math.min(fresh, newAllowance(t));
-    $('#stat-new').textContent = remaining;
+    $('#stat-due').textContent = due.length;
+    $('#stat-new').textContent = started;
+    $('#stat-limit').textContent = limit ? ` / ${limit}` : '';
     $('#stat-mastered').textContent = mastered;
 
-    const totalToday = due + remaining;
-    $('#intro-hint').textContent = totalToday
-      ? `本轮最多 ${Math.min(totalToday, REQUESTS_PER_ROUND)} 个词 · 待复习 ${due} · 今日可加新词 ${remaining}`
-      : (!WORDS.length ? '当前词库还是空的，去「词库」新建本地词库或连接云端仓库即可开始。'
-        : '暂时没有到期的词；自由加练不会提前推迟下次复习。');
-    if (dailyWordTarget()) {
-      $('#intro-hint').textContent += ` · 每日备词目标 ${dailyWordTarget()} 词，今日已练 ${dailyCoverage(t).seen} 词`;
-    }
+    $('#round-plan').hidden = !total;
+    $('#round-total').textContent = `本轮预计 ${total} 题`;
+    $('#round-review').textContent = `复习 ${reviewCount}`;
+    $('#round-new').textContent = `新词 ${newCount}`;
+    $('#round-review-fill').style.width = (total ? reviewCount / total * 100 : 0) + '%';
+    let hint = '';
+    if (!WORDS.length) hint = '先在「词库」新建本地词库或连接云端仓库。';
+    else if (!limit) hint = '已开启只复习。可在「调整新词量」中恢复学习新词。';
+    else if (!allowance) hint = '今日新词已达上限。';
+    else if (!fresh.length) hint = '这本词库的单词都已练过。';
+    else if (fresh.length < allowance) hint = `词库还剩 ${fresh.length} 个未学词。`;
+    if (!total && Number.isFinite(nextDue)) hint += `下一次复习在 ${formatDue(nextDue)}。`;
+    $('#intro-hint').hidden = !hint;
+    $('#intro-hint').textContent = hint;
     const paceName = getCurrentPace()?.label || '自定义';
     const orderName = NEW_ORDER_LABEL[normNewOrder(store.settings.newOrder)] || '难易搭配';
     const spellDesc = store.settings.spelling === 'off' ? '全部只认不拼'
       : store.settings.spelling === 'all' ? '全部强制拼写'
       : '按词表默认';
-    $('#intro-rule').textContent = `当前模式：${spellDesc} · 新词「${orderName}」· 复习「${paceName}」`;
+    $('#intro-rule').textContent = [newCount ? orderName : '', spellDesc, paceName + '复习'].filter(Boolean).join(' · ');
 
-    $('#btn-start').disabled = totalToday === 0;
-    $('#btn-review').disabled = due === 0;
-    $('#btn-mistakes').disabled = !WORDS.some((w) => progressOf(w.id).wrong > 0);
-    const learned = WORDS.filter((w) => {
-      const p = progressOf(w.id);
-      return p.stage !== 'new' || p.introducedAt;
-    });
+    $('#btn-start').disabled = !total;
+    $('#btn-review').disabled = !due.length;
+    const again = $('#btn-again');
+    again.hidden = again.dataset.mode === 'mistakes'
+      || (again.dataset.mode === 'review' && !due.length)
+      || (again.dataset.mode === 'learn' && !total);
+    $('#btn-summary-home').classList.toggle('btn--primary', again.hidden);
+    $('#btn-summary-home').classList.toggle('btn--ghost', !again.hidden);
+    $('#btn-mistakes').disabled = !hasMistakes;
     $('#btn-practice').disabled = !learned.length;
     $('#btn-context').disabled = !learned.some(hasFillExample);
     $('#btn-listen').disabled = !learned.length || !canSpeak();
     $('#application-hint').textContent = !canSpeak()
       ? (nativeBridge() ? '当前设备无法朗读，仍可练语境填空。' : '当前浏览器无法朗读，仍可练语境填空。')
       : '语境与听写加练不影响正式复习计划。';
-    refreshActiveBookBar();
+    refreshActiveBookBar(mastered);
   }
 
   /* ---------- 四六级候选词确认卡 ---------- */
@@ -2080,7 +2119,7 @@
     const bar = $('#quiz-bar');
     const fill = $('#quiz-bar-fill');
     const shown = session ? Math.min(session.index, session.total) : 0;
-    const pct = session && session.total ? Math.min(100, Math.round((shown / session.total) * 100)) : 0;
+    const pct = session && session.total ? Math.round(session.done / session.total * 100) : 0;
     fill.style.width = pct + '%';
     bar.setAttribute('aria-valuenow', String(pct));
     $('#quiz-counter').textContent = session
@@ -2089,11 +2128,14 @@
   }
 
   function renderQuiz(q) {
-    const stage = progressOf(q.word.id).stage;
+    const p = progressOf(q.word.id);
+    const stage = p.stage;
     const badge = $('#stage-badge');
+    const skill = q.kind === 'spell' ? '拼写' : stage === 'mastered' ? '认词巩固' : '认词';
     badge.textContent = q.retry ? '本轮回练' : session.mode === 'context' ? '语境加练'
       : session.mode === 'listen' ? '听写加练'
-      : stage === 'mastered' && !requiresWriting(q.word.id) ? '认词巩固' : STAGE_BADGE[stage] || '认词';
+      : session.practice ? skill
+      : `${isUnseen(p) ? '新词' : '复习'} · ${skill}`;
     badge.dataset.stage = stage;
 
     $('#feedback').innerHTML = '';
@@ -2331,9 +2373,14 @@
   function renderSummary(stats) {
     const rate = stats.done ? Math.round((stats.correct / stats.done) * 100) : 0;
     $('#summary-title').textContent = rate >= 90 ? '干净利落' : rate >= 70 ? '稳步推进' : '有难点，正常';
+    const again = $('#btn-again');
+    again.dataset.mode = stats.mode;
+    again.textContent = stats.mode === 'review' ? '继续复习' : stats.practice ? '继续加练' : '再来一轮';
 
     const started = [], advanced = [], gained = [];
+    let introduced = 0;
     stats.results.forEach((r, id) => {
+      if (isUnseen(r.before)) introduced++;
       const before = (r.before.credits || []).length;
       const after = (r.after.credits || []).length;
       if (r.promoted && r.before.stage === 'new') started.push(id);
@@ -2347,6 +2394,10 @@
       <div class="stat"><span class="stat__num">${gained.length}</span><span class="stat__label">攒到天数</span></div>`;
 
     const rows = [];
+    if (!stats.practice) {
+      const repeats = stats.done - stats.results.size;
+      rows.push(`<div class="summary__row">新词 ${introduced} · 复习 ${stats.results.size - introduced}${repeats ? ' · 回练 ' + repeats : ''}</div>`);
+    }
     if (started.length) rows.push(`<div class="summary__row"><b>${started.length} 个</b> 词进入「认词中」，开始攒天数</div>`);
     if (gained.length) rows.push(`<div class="summary__row"><b>${gained.length} 个</b> 词攒到了新的一天 <span class="tag tag--up">↑</span></div>`);
     summaryMistakes = [...stats.missed];
@@ -2363,9 +2414,12 @@
   }
 
   /* ---------- 单词列表视图 ---------- */
+  // 首次答错的词已经在学，正式阶段仍需一次独立答对才推进。
+  const libraryStage = (p) => p.stage === 'new' && p.introducedAt ? 'recognize' : p.stage;
+
   function renderLibrary() {
     const counts = { new: 0, recognize: 0, write: 0, mastered: 0 };
-    for (const w of WORDS) counts[progressOf(w.id).stage]++;
+    for (const w of WORDS) counts[libraryStage(progressOf(w.id))]++;
 
     $('#lib-total').textContent = `共 ${WORDS.length} 个词`;
     $('#lib-dist').innerHTML = STAGES.map((s) => {
@@ -2383,7 +2437,7 @@
     const q = libQuery.trim().toLowerCase();
     const list = WORDS.filter((w) => {
       const p = progressOf(w.id);
-      if (libFilter === 'mistakes' ? !p.wrong : libFilter !== 'all' && p.stage !== libFilter) return false;
+      if (libFilter === 'mistakes' ? !p.wrong : libFilter !== 'all' && libraryStage(p) !== libFilter) return false;
       if (!q) return true;
       return w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q);
     });
@@ -2392,14 +2446,16 @@
     const ul = $('#wordlist');
     ul.innerHTML = shown.map((w) => {
       const p = progressOf(w.id);
+      const stage = libraryStage(p);
       const need = creditNeed();
       const have = (p.credits || []).length;
       const pips = Array.from({ length: need }, (_, i) =>
         `<i class="strength__pip ${(p.stage === 'mastered' || i < have) ? 'is-on' : ''}" data-stage="${p.stage}"></i>`).join('');
-      const creditText = p.stage === 'new' ? '未开始'
-        : p.stage === 'mastered' ? '已掌握'
+      const creditText = stage === 'new' ? '未开始'
+        : p.stage === 'new' ? '待独立认出'
+        : stage === 'mastered' ? '已掌握'
         : `已攒 ${have} / 至少 ${need} 天`;
-      const dueText = p.stage === 'new' ? '尚未开始'
+      const dueText = stage === 'new' ? '尚未开始'
         : p.due <= now() ? '待复习'
         : `复习：${formatDue(p.due)}`;
       return `
@@ -2407,7 +2463,7 @@
           <div class="wcard__top">
             <span class="wcard__word">${esc(w.word)}</span>
             <span class="wcard__pos">${esc(w.pos || '')}</span>
-            <span class="wcard__stage" data-stage="${p.stage}">${STAGE_LABEL[p.stage]}</span>
+            <span class="wcard__stage" data-stage="${stage}">${STAGE_LABEL[stage]}</span>
           </div>
           <p class="wcard__meaning">${esc(w.meaning)}</p>
           ${w.example ? `<p class="wcard__ex">${esc(w.example)}</p>` : ''}
@@ -2459,24 +2515,24 @@
     renderLibrary();
   }
 
-  function applySettingsToUI() {
+  function applySettingsToUI(resetLimit = false) {
     const nlVal = Number(store.settings.newLimit);
-    const nlMatched = [0, 10, 20, 40].includes(nlVal);
-    $$('[data-newlimit]').forEach((btn) => {
+    const presets = $$('[data-newlimit]');
+    const custom = !presets.some((btn) => Number(btn.dataset.newlimit) === nlVal);
+    presets.forEach((btn) => {
       const on = Number(btn.dataset.newlimit) === nlVal;
       btn.classList.toggle('is-selected', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    const nlCustom = $('#set-newlimit-custom');
-    if (nlCustom) {
-      nlCustom.hidden = nlMatched;
-      if (!nlMatched) nlCustom.textContent = `当前：${nlVal} 词/天`;
-    }
-    const nlHint = $('#set-newlimit-hint');
-    if (nlHint) {
-      const target = dailyWordTarget();
-      nlHint.hidden = !target;
-      if (target) nlHint.textContent = `当前词库已启用每日 ${target} 词备词目标。`;
+    $('#set-newlimit-custom').textContent = nlVal ? `每天 ${nlVal} 词` : '只复习';
+    const input = $('#newlimit-input');
+    // 后台同步可能刷新设置面板，保留当前词库尚未提交的输入。
+    if (resetLimit || input.dataset.editingBook !== activeRepository) {
+      delete input.dataset.editingBook;
+      input.value = custom ? String(nlVal) : '';
+      input.removeAttribute('aria-invalid');
+      $('#newlimit-error').hidden = true;
+      $('#newlimit-form').classList.toggle('is-selected', custom);
     }
 
     const spMode = normSpelling(store.settings.spelling);
@@ -3069,14 +3125,39 @@
       }
     });
 
-    $$('[data-newlimit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        store.settings.newLimit = Number(btn.dataset.newlimit);
+    function setNewLimit(limit) {
+      if (store.settings.newLimit !== limit) {
+        store.settings.newLimit = limit;
         store.settingsAt = now();
         saveStore();
-        applySettingsToUI();
         refreshIntro();
-      });
+      }
+      applySettingsToUI(true);
+    }
+    $$('[data-newlimit]').forEach((btn) => {
+      btn.addEventListener('click', () => setNewLimit(Number(btn.dataset.newlimit)));
+    });
+    const limitInput = $('#newlimit-input');
+    const limitError = $('#newlimit-error');
+    limitInput.addEventListener('input', () => {
+      limitInput.dataset.editingBook = activeRepository;
+      limitInput.removeAttribute('aria-invalid');
+      limitError.hidden = true;
+      $('#newlimit-form').classList.remove('is-selected');
+    });
+    $('#newlimit-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const raw = limitInput.value.trim();
+      if (!/^\d+$/.test(raw) || Number(raw) > SETTING_RANGE.newLimit[1]) {
+        limitError.textContent = '请输入 0 到 999 的整数，0 表示只复习。';
+        limitError.hidden = false;
+        limitInput.setAttribute('aria-invalid', 'true');
+        limitInput.focus();
+        return;
+      }
+      const limit = Number(raw);
+      setNewLimit(limit);
+      toast(limit ? `每日新词上限已设为 ${limit} 词` : '已开启只复习');
     });
 
     $$('[data-spelling]').forEach((btn) => {
@@ -3403,7 +3484,7 @@
       saveWordbooks(cur);
       if (cur.books[id].type === 'local') syncBookToNativeDisk(id).catch(() => {});
       renderWordbooks();
-      refreshActiveBookBar();
+      refreshIntro();
       toast('词库名称已更新');
     };
     $$('[data-book-rename-save]').forEach((btn) => btn.addEventListener('click', () => commitRename(btn.dataset.bookRenameSave)));
@@ -4214,7 +4295,7 @@
     });
     if (name === 'library') renderLibrary();
     if (name === 'books') renderWordbooks();
-    if (name === 'settings') applySettingsToUI();
+    if (name === 'settings') applySettingsToUI(true);
     if (name === 'learn') {
       if (!session) showPanel('intro');
       refreshIntro();
@@ -4245,7 +4326,7 @@
     $('#btn-mistakes').addEventListener('click', () => startSession('mistakes'));
     $('#btn-summary-mistakes').addEventListener('click', () => startSession('mistakes', summaryMistakes));
     $('#btn-summary-home').addEventListener('click', () => switchView('learn'));
-    $('#btn-again').addEventListener('click', () => { showPanel('intro'); refreshIntro(); startSession(); });
+    $('#btn-again').addEventListener('click', () => startSession($('#btn-again').dataset.mode));
     $('#btn-end').addEventListener('click', endSession);
     $('#btn-next').addEventListener('click', () => {
       if (!session || !session.answered) return;

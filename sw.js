@@ -1,10 +1,10 @@
 /* WordDrill service worker —— 静态资源 stale-while-revalidate，导航 network-first */
-const CACHE = 'worddrill-v39';
+const CACHE = 'worddrill-v41';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=20',
-  './app.js?v=26',
+  './styles.css?v=21',
+  './app.js?v=28',
   './vendor/ts-fsrs-5.4.2.js',
   './icon.svg',
   './apple-touch-icon.png',

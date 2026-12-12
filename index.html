@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 <link rel="manifest" href="manifest.webmanifest">
 <!-- iOS「添加到主屏幕」不认 SVG 图标，必须是 PNG（180×180 且不透明）；
      也读不了 manifest 里的 short_name，主屏名字只认 apple-mobile-web-app-title。 -->
@@ -128,8 +128,15 @@
 
     <!-- 开始 -->
     <div class="panel panel--intro card" id="session-intro">
-      <p class="eyebrow">今日训练</p>
-      <h2 class="intro__title">先认得出，再写得出。</h2>
+      <div class="intro__head">
+        <h2 class="intro__title">今日训练</h2>
+        <button class="intro__adjust" type="button" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>
+          </svg>
+          调整新词量
+        </button>
+      </div>
 
       <div class="stat-row" id="intro-stats">
         <div class="stat">
@@ -137,8 +144,8 @@
           <span class="stat__label">待复习</span>
         </div>
         <div class="stat">
-          <span class="stat__num" id="stat-new">0</span>
-          <span class="stat__label">新词</span>
+          <span class="stat__num"><span id="stat-new">0</span><small id="stat-limit"></small></span>
+          <span class="stat__label">今日已学新词</span>
         </div>
         <div class="stat">
           <span class="stat__num" id="stat-mastered">0</span>
@@ -146,6 +153,15 @@
         </div>
       </div>
 
+      <div class="round-plan" id="round-plan" hidden>
+        <div class="round-plan__head">
+          <strong id="round-total"></strong>
+          <span class="round-plan__count" id="round-review"></span>
+          <span class="round-plan__count" id="round-new"></span>
+        </div>
+        <div class="round-plan__bar" aria-hidden="true"><span id="round-review-fill"></span></div>
+      </div>
+      <p class="hint" id="intro-hint" hidden></p>
       <button class="btn btn--primary btn--lg" id="btn-start" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M5 3l14 9-14 9V3z"/>
@@ -157,7 +173,6 @@
         <button class="btn btn--ghost" id="btn-mistakes" type="button">错词巩固</button>
         <button class="btn btn--ghost" id="btn-practice" type="button">自由加练</button>
       </div>
-      <p class="hint" id="intro-hint"></p>
       <p class="hint" id="intro-rule"></p>
       <details class="application">
         <summary>语境与听写加练</summary>
@@ -315,8 +330,8 @@
 
       <div class="setting-block">
         <div class="setting-block__head">
-          <span class="setting-block__label">每天学几个新词</span>
-          <span class="setting-block__badge" id="set-newlimit-custom" hidden></span>
+          <span class="setting-block__label">每日新词上限</span>
+          <span class="setting-block__badge" id="set-newlimit-custom" role="status"></span>
         </div>
         <div class="choice-row" id="set-newlimit-group" role="group" aria-label="每天新词量">
           <button class="choice-pill" type="button" data-newlimit="0">只复习</button>
@@ -324,7 +339,17 @@
           <button class="choice-pill" type="button" data-newlimit="20">适中 · 20 词</button>
           <button class="choice-pill" type="button" data-newlimit="40">冲刺 · 40 词</button>
         </div>
-        <p class="hint" id="set-newlimit-hint" hidden></p>
+        <form class="custom-limit" id="newlimit-form" novalidate>
+          <label for="newlimit-input">自定义</label>
+          <div class="custom-limit__field">
+            <input id="newlimit-input" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off"
+              placeholder="0–999" aria-label="自定义每天新词数" aria-describedby="newlimit-error set-newlimit-hint">
+            <span>词 / 天</span>
+          </div>
+          <button class="btn btn--primary" type="submit">应用</button>
+        </form>
+        <p class="hint" id="newlimit-error" role="alert" hidden></p>
+        <p class="hint" id="set-newlimit-hint">每轮最多 40 题，新词穿插在到期复习中。首次作答计入当天额度，重复练习不再计数。</p>
       </div>
 
       <div class="setting-block">
@@ -675,6 +700,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/ts-fsrs-5.4.2.js"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

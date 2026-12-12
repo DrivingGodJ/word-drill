@@ -34,7 +34,7 @@
         <img src="docs/assets/screenshot-home-light.png" alt="WordDrill 背单词桌面主页实拍（跟随系统明暗主题）" width="100%" />
       </picture>
       <br />
-      <sub><b>今日训练主页</b>：一眼看清待复习、新词配额与已掌握进度，跟随系统自动切换深浅色</sub>
+      <sub>在<b>今日训练</b>查看已学新词数、每日上限和下一轮的新词与复习配比。</sub>
     </td>
     <td width="32%" align="center" valign="middle">
       <img src="docs/assets/screenshot-mobile-quiz.png" alt="WordDrill 手机端认词界面实拍" width="100%" />
@@ -57,7 +57,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>🧠 FSRS-6 科学复习 + 跨日升阶算法</h3>
-      <p>内置 <code>ts-fsrs 5.4.2</code>，正式训练优先安排到期复习。单词严格经历 <strong>未开始 → 认词中 → 拼写中 → 已掌握</strong>。</p>
+      <p>内置 <code>ts-fsrs 5.4.2</code>。训练时把新词穿插在到期复习中，复习词按到期时间从早到晚排列。需要拼写的词在认词达标后进入拼写关。</p>
       <p>升阶需要<strong>跨 3 个不同日子</strong>的独立正确回忆，并达到认词 <strong>7 天</strong> / 拼写 <strong>21 天</strong>稳定性门槛，同一天刷题无法刷出“假掌握”。</p>
     </td>
   </tr>
@@ -69,14 +69,15 @@
     </td>
     <td width="50%" valign="top">
       <h3>🎛️ 学习量、拼写与复习节奏全面自定义</h3>
-      <p>自由定制<strong>每日新词量</strong>（只复习 / 10 / 20 / 40 词）、<strong>三档拼写要求</strong>（按词表默认 / 全部强制拼写 / 全部只认不拼）与<strong>三档复习节奏</strong>（轻松 / 标准 / 严格，目标记忆率 80%–95%）。</p>
+      <p><strong>每日新词上限</strong>可选只复习、10、20、40 词，也可输入 0–999 的整数。每轮最多 40 题。比如今天还可学 12 个新词，复习充足时就安排 12 个新词和 28 个复习词。</p>
+      <p>拼写可按词表要求、全部拼写或全部只认。复习节奏可选轻松、标准或严格。</p>
       <p>支持单词级 <code>拼写</code> / <code>只认</code> 标签，所有学习参数随进度跨设备同步。</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>🎧 多维独立加练，不打乱正式排期</h3>
-      <p>除正式训练外，随时可进入<strong>只复习</strong>、<strong>错词巩固</strong>、<strong>自由加练</strong>、完整例句<strong>语境填空</strong>与设备朗读<strong>听音拼写</strong>，完整保留原有 FSRS 复习间隔。</p>
+      <p><strong>只复习</strong>仅练到期词，正常更新复习时间。<strong>错词巩固</strong>、<strong>自由加练</strong>、<strong>语境填空</strong>和<strong>听音拼写</strong>保留原有 FSRS 复习间隔。</p>
     </td>
     <td width="50%" valign="top">
       <h3>📚 离线优先 PWA + 公开词表共建</h3>

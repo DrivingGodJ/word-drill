@@ -35,7 +35,7 @@ const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8')
   .replace('const now = () => Date.now();', 'const now = () => globalThis.testNow;')
   .replace("document.addEventListener('DOMContentLoaded', boot);", `globalThis.check = {
     defaultStore, readStore, migrateStore, loadStore, grade, mergeRemote, buildPayload,
-    newAllowance, dailyCoverage, normalMemory, normalize, selectRepository, repositoryId, migrateRepositoryStorage, restoreVocabulary, saveStore, hasFillExample, dayKey, startSession, remoteRead,
+    newAllowance, planRound, normalMemory, normalize, selectRepository, repositoryId, migrateRepositoryStorage, restoreVocabulary, saveStore, hasFillExample, dayKey, startSession, remoteRead,
     requiresWriting, progressOf, quizTypeFor, renderLibrary, switchView, bindSettings,
     nextQuestion, answer, revealOptions, onPickOption, speak, canSpeak, bindEvents,
     syncNow, autoSync, bindAutoSync, endSession, getSync: () => sync, isSyncing: () => syncing,
@@ -229,46 +229,139 @@ if (process.argv[3]) {
   console.log(`Current-progress check passed; ${legacySix} legacy CET6 spelling records now count as recognition-mastered.`);
 }
 
-// A two-round target lifts only the effective quota; stored settings/progress stay intact.
-reset();
+// Preparation metadata must never override a learner's per-book quota.
 app.setMeta({ dailyWordTarget: 80 });
-const supply = Array.from({length: 100}, (_, i) => ({id: `s${i}`, word: `s${i}`, tags: ['CET4']}));
+const supply = Array.from({ length: 160 }, (_, i) => ({
+  id: `s${i}`, word: `word${i}`, meaning: `meaning${i}`, tags: ['CET4']
+}));
 app.setWords(supply);
-assert.equal(app.newAllowance(), 80);
-for (let i = 0; i < 30; i++) app.getStore().words[`s${i}`] = rec();
-assert.equal(app.newAllowance(), 50, '30 due words leave a 50-word gap');
-for (let i = 0; i < 20; i++) {
-  app.getStore().words[`s${i}`].lastSeen = initialTime;
-  app.getStore().words[`s${i}`].due = initialTime + DAY;
-}
-assert.deepEqual(plain(app.dailyCoverage()), {seen: 20, due: 10});
-assert.equal(app.newAllowance(), 50, 'completed reviews still count toward today');
-app.getStore().words.s0.due = initialTime - 1;
-assert.equal(app.newAllowance(), 50, 'an already-seen due word is counted only once');
-app.getStore().words.orphan = rec();
-assert.equal(app.newAllowance(), 50, 'unknown IDs cannot fill the target');
-assert.equal(app.getStore().settings.newLimit, 10, 'do not rewrite synced settings');
-// Two successive perfect rounds can select 40 each even with no due reviews.
 reset();
-app.setWords(supply);
+assert.equal(app.newAllowance(), 10);
+app.getStore().settings.newLimit = 0;
+app.setSession(null);
 app.startSession();
-assert.equal(app.getSession().queue.length, 40);
-for (const id of app.getSession().queue) {
-  app.getStore().words[id] = {...rec(), introducedAt: initialTime, lastSeen: initialTime, due: initialTime + DAY};
+assert.equal(app.getSession(), null, 'review-only stays empty when nothing is due');
+
+// Custom values survive reload, export and a peer's settings merge, including limits above 40.
+app.bindSettings();
+const customInput = element('#newlimit-input');
+const submitLimit = (raw) => {
+  customInput.value = raw;
+  customInput.events.input();
+  element('#newlimit-form').events.submit({ preventDefault() {} });
+};
+for (const raw of ['', ' ', '2.5', '-1', '1000', '1e2', 'hello']) {
+  submitLimit(raw);
+  assert.equal(element('#newlimit-error').hidden, false);
+  assert.equal(app.getStore().settings.newLimit, 0);
 }
-assert.equal(app.newAllowance(), 40);
-app.startSession();
-assert.equal(app.getSession().queue.length, 40);
-for (const id of app.getSession().queue) {
-  assert.equal(app.getStore().words[id], undefined, 'second round has different fresh words');
-  app.getStore().words[id] = {...rec(), introducedAt: initialTime, lastSeen: initialTime, due: initialTime + DAY};
+submitLimit('53');
+assert.equal(element('#newlimit-error').hidden, true);
+assert.equal(app.loadStore().settings.newLimit, 53);
+const customPayload = plain(app.buildPayload());
+reset();
+app.mergeRemote(customPayload);
+assert.equal(app.getStore().settings.newLimit, 53);
+assert.equal(app.newAllowance(), 53);
+for (const count of [40, 13]) {
+  app.startSession();
+  const queue = plain(app.getSession().queue);
+  assert.equal(queue.length, count);
+  for (const id of queue) {
+    assert.equal(app.getStore().words[id], undefined);
+    app.grade(id, true);
+  }
 }
 assert.equal(app.newAllowance(), 0);
+assert.equal(app.planRound().newCount, 0);
+assert.equal(app.planRound().started, 53);
 context.testNow += DAY;
-assert.equal(app.newAllowance(), 10, '80 now-due words already cover the target');
+assert.equal(app.newAllowance(), 53, 'a new day restores the custom limit');
+app.setSession(null);
+
+// An overdue backlog cannot starve new words. Both priority orders survive mixing.
+const backlog = (n) => Object.fromEntries(supply.slice(0, n).map((w, i) =>
+  [w.id, { ...rec(), due: initialTime - DAY + i }]));
+reset(backlog(80));
+const oldIds = supply.slice(0, 80).map(w => w.id);
+for (const limit of [0, 1, 7, 10, 17, 20, 40, 99, 999]) {
+  app.getStore().settings.newLimit = limit;
+  const n = Math.min(20, limit);
+  app.startSession();
+  const queue = plain(app.getSession().queue);
+  assert.equal(queue.length, 40);
+  assert.equal(new Set(queue).size, 40);
+  assert.deepEqual(queue.filter(id => oldIds.includes(id)), oldIds.slice(0, 40 - n));
+  const plannedNew = app.selectDailyNewWords(supply.slice(80), n);
+  assert.deepEqual(queue.filter(id => !oldIds.includes(id)), plain(plannedNew.map(w => w.id)));
+  if (n) assert.ok(queue.slice(0, 4).some(id => !oldIds.includes(id)));
+  if (n === 20) assert.ok(queue.every((id, i) => oldIds.includes(id) === (i % 2 === 0)));
+  assert.equal(element('#round-new').textContent, '新词 ' + n);
+  assert.equal(element('#round-review').textContent, '复习 ' + (40 - n));
+  assert.equal(app.newAllowance(), limit, 'opening the round does not consume the quota');
+}
+const reserved = plain(app.getSession().queue).filter(id => !oldIds.includes(id));
+assert.equal(element('#quiz-bar-fill').style.width, '0%');
+app.answer(false, 'wrong');
+assert.equal(app.getSession().queue.length, 40);
+assert.equal(app.getSession().queue[4], oldIds[0]);
+assert.deepEqual(plain(app.getSession().queue).filter(id => !oldIds.includes(id)), reserved);
+assert.equal(app.getSession().queue.includes(oldIds[19]), false, 'the least overdue review waits');
+app.nextQuestion();
+assert.match(element('#stage-badge').textContent, /新词/);
+app.answer(false, 'wrong');
+assert.equal(app.newAllowance(), 998);
+const failedId = app.getSession().current.word.id;
+// Keep the failed word on the first library page regardless of difficulty ordering.
+app.setWords([supply.find(w => w.id === failedId), ...supply.filter(w => w.id !== failedId)]);
+app.renderLibrary();
+assert.ok(element('#wordlist').innerHTML.includes('待独立认出'));
+assert.match(element('#lib-dist').innerHTML, /未开始 79/);
+assert.equal(app.getStore().words[failedId].stage, 'new', 'the library never advances the FSRS card');
+app.setWords(supply);
+app.endSession();
+assert.match(element('#summary-list').innerHTML, /新词 1 · 复习 1/);
+assert.equal(app.planRound().started, 1);
+app.getStore().settings.newLimit = 1;
+assert.equal(app.planRound().newCount, 0, 'lowering the limit never forgets prior starts');
+app.getStore().settings.newLimit = 3;
+assert.equal(app.planRound().newCount, 2);
+app.startSession('review');
+assert.ok(app.getSession().queue.every(id => oldIds.includes(id)));
+app.setSession(null);
+
+reset(backlog(4));
+app.getStore().settings.newLimit = 100;
+assert.equal(app.planRound().newCount, 36, 'unused review places go to new words');
+app.startSession();
+const sparseReviews = plain(app.getSession().queue);
+assert.deepEqual(sparseReviews.filter(id => Number(id.slice(1)) < 4), ['s0', 's1', 's2', 's3']);
+assert.ok(sparseReviews.indexOf('s0') < 10 && sparseReviews.indexOf('s3') >= 30);
+app.setWords(supply.slice(0, 7));
+app.startSession();
+assert.equal(app.getSession().queue.length, 7, 'a short deck ends without padding or duplicates');
+assert.equal(app.planRound().newCount, 3);
+reset();
+app.setWords(supply);
+app.getStore().settings.newLimit = 40;
+app.startSession();
+const freshOnly = plain(app.getSession().queue);
+app.answer(false, 'wrong');
+assert.deepEqual(plain(app.getSession().queue), freshOnly, 'a full all-new round cannot lose a word to a retry');
+app.endSession();
+assert.equal(app.newAllowance(), 39, 'ending early counts only answered words');
+const firstTry = plain(app.getStore().words[freshOnly[0]]);
+context.testNow = firstTry.due;
+app.startSession('review');
+assert.equal(app.getSession().current.word.id, freshOnly[0]);
+assert.match(element('#stage-badge').textContent, /复习/);
+app.answer(true, 'correct');
+assert.equal(app.newAllowance(), 39);
+assert.equal(app.getStore().words[freshOnly[0]].introducedAt, firstTry.introducedAt);
+app.endSession();
+assert.equal(element('#btn-again').hidden, true, 'no review left, even with new words available');
 app.setMeta({});
 app.setSession(null);
-reset();
 
 // A real daily quota includes failed first attempts and is shared across sessions.
 reset();
@@ -433,7 +526,6 @@ assert.equal(app.getSession().practice, true);
 // Corrupt remote progress must stop the read/write cycle before merging any data.
 (async () => {
   // Copy the actual public onboarding prompt; clipboard failures leave it selectable.
-  app.bindSettings();
   const onboarding = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/<textarea id="agent-prompt"[^>]*>([\s\S]*?)<\/textarea>/)[1];
   element('#agent-prompt').value = onboarding;
   let copied;

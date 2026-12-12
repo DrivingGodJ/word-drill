@@ -14,7 +14,11 @@ Set your daily new-word quota and retention target, then start a session. Recall
 
 **Learning rules:** FSRS-6 uses the bundled `ts-fsrs 5.4.2`. Target retention defaults to 90%, adjustable from 80–95%; it is a model target, not guaranteed accuracy. Promotion defaults to independent correct answers on 3 different days, plus stability of 7 days for recognition or 21 for spelling. These are this app's thresholds, not FSRS or Anki defaults.
 
-**Daily word preparation:** the current `meta.dailyWordTarget: 80` enables a server task at 06:00 Beijing time. It fills the gap after counting today's practiced words, currently due words and unseen stock. It does not require learning 80 words every day. Insufficient source material leaves a reported shortfall; unsynced offline practice cannot be counted. See the detailed reference for the older candidate mode and server setup.
+**Daily new-word limits** are saved per deck. From the training page, select 调整新词量. Choose 0, 10, 20 or 40, or enter any whole number from 0 to 999 and select 应用. Zero means review only. The count resets at local midnight. Each word counts once on its first formal answer, even if incorrect or assisted. Leaving a round early counts only answered words. Lowering the limit preserves earlier work.
+
+**Mixed practice** includes up to 40 questions per round. With enough of each kind, a round starts with a plan of 20 new words and 20 due reviews. Either kind can fill unused slots within the remaining daily allowance. When new words are available, the first appears within four questions. An incorrect or assisted answer may return once after three other questions. In a full round, a retry can defer a review near the end while keeping all planned new words. The summary counts actual new words, reviews and retries separately.
+
+**Daily word preparation** runs on a separately configured server. Neither `meta.dailyWordTarget` nor the server’s supply target changes your daily new-word limit. The server cannot count unsynced offline practice. See the full reference for the older candidate mode and server configuration.
 
 **Device synchronization:** create a separate private repository. On each device, enter its owner, repository, file path (default `progress.json`) and a fine-grained token granting Contents read/write only to that repository. Tokens remain in that browser's `localStorage` and are sent only to GitHub's API; never place them in the public vocabulary repository. Test Connection checks access, branch and file permissions.
 
