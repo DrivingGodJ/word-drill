@@ -137,7 +137,9 @@
 3. **定制节奏并开练**：在「**设置**」页选好每日新词量、新词难度安排与拼写要求，回到「**训练**」点击“**开始训练**”。
 
 > [!NOTE]
-> **欢迎提交新单词表**：想让更多人直接拉取考研、托福、GRE 或专业领域词表？前往 [DrivingGodJ/worddrill-wordlists](https://github.com/DrivingGodJ/worddrill-wordlists) 查看 [词表构建与提交指南](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md)，按规范准备 JSON 并提交 Pull Request 即可。
+> **欢迎自建本地词库或提交公开词表**：
+> - 只在自己设备上离线导入使用：按 [本地词库构建指南](docs/LOCAL-WORDBOOK-GUIDE.zh-CN.md) 制作 `worddrill-wordbook` 格式 `.json`，在「词库 → 本地词库 → 导入词库」导入即可。
+> - 提交到公开词表供所有人拉取：公开词表的规范与脚本已集中维护在 [DrivingGodJ/worddrill-wordlists](https://github.com/DrivingGodJ/worddrill-wordlists)，请查看该仓库的 [词表构建与提交指南](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md)。
 
 <details>
 <summary>本地校验学习算法与词库脚本</summary>
@@ -145,6 +147,9 @@
 ```bash
 # 运行 FSRS-6 调度、升阶与新词难度挑选测试（Node.js 20+，零依赖）
 node scripts/check-learning.cjs
+
+# 校验本地词库导入文件（或用 --wrap 把 {meta, words} 词表包装成可导入本地词库）
+python3 scripts/check-local-wordbook.py /path/to/my-wordbook.json
 
 # 校验词库规则（Python 3）
 python3 scripts/check-cet.py
@@ -162,11 +167,12 @@ python3 scripts/add-words.py --repo /path/to/data-repo --json-file batch.json --
 | 主题 | 文档入口 |
 | :--- | :--- |
 | 训练方式、学习规则与进度保护 | [使用与配置指南](docs/GUIDE.zh-CN.md) |
+| 自建离线本地词库 `.json` 与一键包装脚本 | [本地词库构建指南](docs/LOCAL-WORDBOOK-GUIDE.zh-CN.md) |
 | 记忆研究依据、考试要求与规则边界 | [学习逻辑说明](docs/learning-upgrade.md) |
 | 多设备同步、每日备词与迁移参考 | [完整参考文档](docs/readme-reference.zh-CN.md) |
 | 私有建库与安全加词自动化 | [worddrill-assistant Skill](skills/worddrill-assistant/SKILL.md) |
 | 宣传视频策划方案（4K 60fps 16:9 & 9:16） | [视频分镜与制作方案](docs/promo-video-plan.md) |
-| 公开标准词表与 PR 提交新词表规范 | [worddrill-wordlists 词表仓库](https://github.com/DrivingGodJ/worddrill-wordlists) |
+| 公开标准词表构建指南与 PR 提交规范 | [worddrill-wordlists · 词表构建指南](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md) |
 | 问题反馈与建议 | [GitHub Issues](https://github.com/DrivingGodJ/word-drill/issues) |
 
 **许可与致谢**：本仓库未声明独立的整仓开源许可证；`vendor/` 中内置的 `ts-fsrs 5.4.2` 保留其 MIT 许可，词书、词频与例句资料各自遵循原始来源约定，详见 [使用指南 · 许可与致谢](docs/GUIDE.zh-CN.md#许可与致谢)。

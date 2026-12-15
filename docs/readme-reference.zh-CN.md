@@ -1,10 +1,13 @@
 # 软件与私有数据分离
 
-公开 `word-drill` 只发布应用、算法、工具和 Skill。每个私有数据仓库保存：
+公开 `word-drill` 只发布应用、算法、工具和 Skill。词库数据分三种场景，切勿混用格式：
 
-- `data/words.json`：`{ "meta": { "name": "词表名称" }, "words": [...] }`；词条需要唯一稳定的 `id`、`word`、`meaning`，可含词性、例句、中译、搭配和标签。
-- `progress.json`：学习进度，由客户端读取、逐词合并并带 SHA 写入。
-- 可选 `data/distractors.json`、`data/cet-pending.json`、`scripts/cet-state.json`：干扰项、自动候选及补词历史。
+- **本地导入包**：`format: "worddrill-wordbook"`，用于「词库 → 本地词库 → 导入词库」及离线目录，详见 [本地词库构建指南](LOCAL-WORDBOOK-GUIDE.zh-CN.md)。
+- **公开标准词表**：`wordlists/<id>.json`（`{ "meta", "words" }`）加 `index.json`，集中维护在 [worddrill-wordlists](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md)。
+- **私有云端数据仓库**：
+  - `data/words.json`：`{ "meta": { "name": "词表名称" }, "words": [...] }`；词条需要唯一稳定的 `id`、`word`、`meaning`，可含词性、例句、中译、搭配和标签。
+  - `progress.json`：学习进度，由客户端读取、逐词合并并带 SHA 写入。
+  - 可选 `data/distractors.json`、`data/cet-pending.json`、`scripts/cet-state.json`：干扰项、自动候选及补词历史。
 
 ## 使用
 

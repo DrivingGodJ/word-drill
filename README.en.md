@@ -137,7 +137,9 @@
 3. **Customize & Train**: Pick your daily quota, difficulty ordering, and spelling preference in **Settings**, then start your session.
 
 > [!NOTE]
-> **Contribute New Wordlists**: Want to share TOEFL, GRE, Postgraduate, or domain-specific decks with other learners? Visit [DrivingGodJ/worddrill-wordlists](https://github.com/DrivingGodJ/worddrill-wordlists) and follow the [Authoring & Contribution Guide](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.en.md) to submit a Pull Request.
+> **Author Local Wordbooks or Contribute Public Decks**:
+> - For importing an offline deck directly on your device: follow the [Local Wordbook Authoring Guide](docs/LOCAL-WORDBOOK-GUIDE.en.md) (`worddrill-wordbook` format) and import via **Wordbooks → 导入词库**.
+> - For contributing shared decks: public wordlist specs and validators live in [DrivingGodJ/worddrill-wordlists](https://github.com/DrivingGodJ/worddrill-wordlists) — see its [Authoring & Contribution Guide](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.en.md).
 
 <details>
 <summary>Local Algorithm &amp; Deck Verification Commands</summary>
@@ -145,6 +147,9 @@
 ```bash
 # Run FSRS-6 scheduling, promotion, and difficulty-ordering tests (Node.js 20+, zero deps)
 node scripts/check-learning.cjs
+
+# Validate a local wordbook bundle (or pass --wrap to convert a {meta, words} wordlist JSON)
+python3 scripts/check-local-wordbook.py /path/to/my-wordbook.json
 
 # Validate CET deck rules (Python 3)
 python3 scripts/check-cet.py
@@ -162,11 +167,12 @@ python3 scripts/add-words.py --repo /path/to/data-repo --json-file batch.json --
 | Topic | Documentation |
 | :--- | :--- |
 | Training rules, multi-device sync, and progress safety | [User Guide](docs/GUIDE.en.md) |
+| Building & importing offline local wordbook JSONs | [Local Wordbook Authoring Guide](docs/LOCAL-WORDBOOK-GUIDE.en.md) |
 | Memory research and rule rationale | [Learning Logic (Chinese)](docs/learning-upgrade.md) |
 | Sync, daily preparation, and migration reference | [Full Reference (Chinese)](docs/readme-reference.zh-CN.md) |
 | Private repo setup and safe word import | [worddrill-assistant Skill](skills/worddrill-assistant/SKILL.md) |
 | Promo video plan (4K 60fps 16:9 & 9:16) | [Promo Video Plan (Chinese)](docs/promo-video-plan.md) |
-| Public standard decks &amp; PR guide for contributing wordlists | [worddrill-wordlists Repository](https://github.com/DrivingGodJ/worddrill-wordlists) |
+| Public standard decks &amp; PR authoring guide | [worddrill-wordlists · Authoring Guide](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.en.md) |
 | Feedback and bug reports | [GitHub Issues](https://github.com/DrivingGodJ/word-drill/issues) |
 
 **License & Credits**: No standalone repository-wide license is declared. Bundled `ts-fsrs 5.4.2` in `vendor/` retains its MIT license; dictionaries, frequency lists, and example sentences retain their respective source terms. See [User Guide · License and Credits](docs/GUIDE.en.md#license-and-credits).

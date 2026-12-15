@@ -46,6 +46,8 @@ python3 scripts/check-cet.py
 
 ## 文档与支持
 
+- [本地词库构建与导入指南](LOCAL-WORDBOOK-GUIDE.zh-CN.md)（制作并导入 `worddrill-wordbook` 离线词库 `.json`）
+- [公开词表构建与提交指南（worddrill-wordlists 仓库）](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md)
 - [同步、迁移、词库、图标和定时补词完整参考](../docs/readme-reference.zh-CN.md)
 - [学习研究、考试要求和证据边界](../docs/learning-upgrade.md)
 - [问题反馈](https://github.com/DrivingGodJ/word-drill/issues)

@@ -46,6 +46,8 @@ Actual word-import runs may commit and push automatically. Use `--no-commit` for
 
 ## Documentation and support
 
+- [Local Wordbook Authoring & Import Guide](LOCAL-WORDBOOK-GUIDE.en.md) (for standalone `worddrill-wordbook` `.json` files)
+- [Public Wordlist Authoring & Contribution Guide (worddrill-wordlists)](https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.en.md)
 - [Synchronization, migration, vocabulary, icons and scheduled preparation (Chinese)](../docs/readme-reference.zh-CN.md)
 - [Learning research, exam requirements and evidence limits (Chinese)](../docs/learning-upgrade.md)
 - [Report an issue](https://github.com/DrivingGodJ/word-drill/issues)
