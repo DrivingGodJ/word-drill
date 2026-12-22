@@ -1,6 +1,6 @@
 {
   "name": "worddrill-desktop",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "WordDrill Desktop App (Windows)",
   "main": "main.js",
   "private": true,

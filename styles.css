@@ -728,12 +728,30 @@ body.is-training { background: var(--color-card); padding-top: var(--sat); }
 }
 .choice-card.is-selected strong { color: var(--color-primary); }
 
-.settings-fold__summary {
-  font-size: .9375rem; font-weight: 650; cursor: pointer;
-  list-style: none; display: flex; align-items: center; justify-content: space-between;
+.agent-prompts .card__desc { margin-bottom: var(--s-4); }
+.agent-task { position: relative; padding: var(--s-4) 0; border-top: 1px solid var(--color-border); }
+.agent-task:last-child { padding-bottom: 0; }
+.agent-task summary {
+  display: grid; gap: var(--s-1); min-height: var(--tap); margin-right: 5rem;
+  list-style: none; cursor: pointer; font-size: .9375rem;
 }
-.settings-fold__summary::after { content: '展开'; font-size: .8125rem; color: var(--color-muted-fg); font-weight: 500; }
-.settings-fold[open] .settings-fold__summary::after { content: '收起'; }
+.agent-task summary::-webkit-details-marker { display: none; }
+.agent-task summary strong { display: flex; align-items: center; gap: var(--s-2); font-weight: 650; }
+.agent-task summary strong::after {
+  content: ""; width: 6px; height: 6px; flex: none; border: solid var(--color-muted-fg);
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.agent-task details[open] strong::after { transform: translateY(2px) rotate(225deg); }
+.agent-task summary span { font-size: .8125rem; color: var(--color-muted-fg); }
+.agent-task .btn {
+  position: absolute; top: var(--s-4); right: 0; min-height: var(--tap);
+  color: var(--color-primary); background: var(--color-primary-soft);
+}
+.agent-task .btn:hover { border-color: var(--color-primary); }
+.agent-task .field--stack textarea { display: block; overflow-wrap: anywhere; font-size: 1rem; }
+.agent-task a { display: inline-block; margin-top: var(--s-2); color: var(--color-primary); font-size: .875rem; }
+.agent-task .hint { color: var(--color-primary); margin-top: var(--s-2); }
+.agent-task .hint:empty { display: none; }
 
 .switch { display: inline-flex; align-items: center; gap: var(--s-3); cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }

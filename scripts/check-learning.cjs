@@ -36,7 +36,7 @@ const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8')
   .replace("document.addEventListener('DOMContentLoaded', boot);", `globalThis.check = {
     defaultStore, readStore, migrateStore, loadStore, grade, mergeRemote, buildPayload,
     newAllowance, planRound, normalMemory, normalize, selectRepository, repositoryId, migrateRepositoryStorage, restoreVocabulary, saveStore, hasFillExample, dayKey, startSession, remoteRead,
-    requiresWriting, progressOf, quizTypeFor, renderLibrary, switchView, bindSettings,
+    requiresWriting, progressOf, quizTypeFor, renderLibrary, switchView, bindSettings, bindAgentPrompts,
     nextQuestion, answer, revealOptions, onPickOption, speak, canSpeak, bindEvents,
     syncNow, autoSync, bindAutoSync, endSession, getSync: () => sync, isSyncing: () => syncing,
     setSync: (config) => { sync = config; }, setSession: (s) => { session = s; },
@@ -525,21 +525,65 @@ assert.deepEqual(plain(app.getSession().queue), ['alpha']);
 assert.equal(app.getSession().practice, true);
 // Corrupt remote progress must stop the read/write cycle before merging any data.
 (async () => {
-  // Copy the actual public onboarding prompt; clipboard failures leave it selectable.
-  const onboarding = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/<textarea id="agent-prompt"[^>]*>([\s\S]*?)<\/textarea>/)[1];
-  element('#agent-prompt').value = onboarding;
-  let copied;
-  context.navigator.clipboard = { writeText: async value => { copied = value; } };
-  await elements.get('#btn-copy-agent-prompt').events.click();
-  assert.equal(copied, onboarding);
-  assert.match(copied, /https:\/\/github.com\/DrivingGodJ\/word-drill\/tree\/main\/skills\/worddrill-assistant/);
-  context.navigator.clipboard.writeText = async () => { throw new Error('permission denied'); };
-  await elements.get('#btn-copy-agent-prompt').events.click();
-  assert.equal(elements.get('#agent-prompt').selected, true);
-  assert.match(elements.get('#agent-copy-status').textContent, /已选中/);
+  // Each wordbook action copies only its own preview, even while collapsed.
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const tasks = Array.from(html.matchAll(/data-agent-task="([^"]+)">([\s\S]*?)aria-controls="([^"]+)"/g),
+    ([, key, body, controls]) => {
+      const [, id, value] = body.match(/<textarea id="([^"]+)"[^>]*>([\s\S]*?)<\/textarea>/);
+      assert.equal(id, 'agent-prompt-' + key);
+      assert.equal(controls, id);
+      const task = element('task-' + key);
+      task.dataset.agentTask = key;
+      task.querySelector('textarea').value = value.replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+      return task;
+    });
+  const required = {
+    local: ['check-local-wordbook.py', 'worddrill-wordbook', '不上传'],
+    cloud: ['worddrill-assistant', '私有数据仓库', 'progress.json', '连接云端仓库'],
+    add: ['手动加入指定词', '不改 progress.json', '不新建仓库'],
+    public: ['worddrill-wordlists', 'wordlists/<deck-id>.json', 'index.json', 'check-wordlists.py', '授权', '经我确认', 'Pull Request']
+  };
+  assert.deepEqual(tasks.map(task => task.dataset.agentTask).sort(), Object.keys(required).sort());
+  const queryAll = context.document.querySelectorAll;
+  context.document.querySelectorAll = sel => sel === '[data-agent-task]' ? tasks : queryAll(sel);
+  app.bindAgentPrompts();
+  context.document.querySelectorAll = queryAll;
+  for (const task of tasks) {
+    const preview = task.querySelector('textarea');
+    const status = task.querySelector('[role="status"]');
+    const copy = task.querySelector('button').events.click;
+    for (const fragment of required[task.dataset.agentTask]) assert.ok(preview.value.includes(fragment), fragment);
+    let copied;
+    context.navigator.clipboard = { writeText: async value => { copied = value; } };
+    await copy();
+    assert.equal(copied, preview.value);
+    assert.match(status.textContent, /已复制/);
+    assert.equal(tasks.filter(row => row.querySelector('[role="status"]').textContent).length, 1);
+    context.navigator.clipboard.writeText = async () => { throw new Error('permission denied'); };
+    for (const mode of ['denied', 'unavailable']) {
+      if (mode === 'unavailable') delete context.navigator.clipboard;
+      preview.selected = false;
+      task.querySelector('details').open = false;
+      await copy();
+      assert.equal(task.querySelector('details').open, true);
+      assert.equal(preview.selected, true);
+      assert.match(status.textContent, /已选中/);
+    }
+  }
+
+  // A delayed permission error must not take the focus back from the next prompt.
+  let rejectCopy;
+  context.navigator.clipboard = { writeText: () => new Promise((resolve, reject) => { rejectCopy = reject; }) };
+  tasks[0].querySelector('details').open = false;
+  const pendingCopy = tasks[0].querySelector('button').events.click();
+  context.navigator.clipboard.writeText = async () => {};
+  await tasks[1].querySelector('button').events.click();
+  rejectCopy(new Error('permission denied'));
+  await pendingCopy;
+  assert.equal(tasks[0].querySelector('details').open, false);
+  assert.equal(tasks[0].querySelector('[role="status"]').textContent, '');
+  assert.match(tasks[1].querySelector('[role="status"]').textContent, /已复制/);
   delete context.navigator.clipboard;
-  await elements.get('#btn-copy-agent-prompt').events.click();
-  assert.equal(elements.get('#agent-prompt').selected, true);
 
   // Rejected native fullscreen keeps training usable; completing the queue unlocks home.
   reset({ alpha: rec() });

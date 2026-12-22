@@ -3111,20 +3111,30 @@
     return { id, ...imported };
   }
 
-  function bindSettings() {
-    $('#btn-copy-agent-prompt').addEventListener('click', async () => {
-      const prompt = $('#agent-prompt');
-      const status = $('#agent-copy-status');
-      try {
-        await navigator.clipboard.writeText(prompt.value);
-        status.textContent = '已复制，粘贴给你的 Agent 即可。';
-      } catch {
-        prompt.focus();
-        prompt.select();
-        status.textContent = '自动复制不可用，已选中提示词，请长按或使用复制快捷键。';
-      }
-    });
+  function bindAgentPrompts() {
+    const tasks = $$('[data-agent-task]');
+    let lastCopy = 0;
+    for (const task of tasks) {
+      const prompt = $('textarea', task);
+      const status = $('[role="status"]', task);
+      $('button', task).addEventListener('click', async () => {
+        const attempt = ++lastCopy;
+        for (const row of tasks) $('[role="status"]', row).textContent = '';
+        try {
+          await navigator.clipboard.writeText(prompt.value);
+          if (attempt === lastCopy) status.textContent = '已复制，可粘贴给 Agent。';
+        } catch {
+          if (attempt !== lastCopy) return;
+          $('details', task).open = true;
+          prompt.focus();
+          prompt.select();
+          status.textContent = '已选中提示词，请长按或使用复制快捷键。';
+        }
+      });
+    }
+  }
 
+  function bindSettings() {
     function setNewLimit(limit) {
       if (store.settings.newLimit !== limit) {
         store.settings.newLimit = limit;
@@ -4438,6 +4448,7 @@
 
     syncWordbooksRegistry();
     bindEvents();
+    bindAgentPrompts();
     bindSettings();
     bindSync();
     initTopbarDownload();

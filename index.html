@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 <link rel="manifest" href="manifest.webmanifest">
 <!-- iOS「添加到主屏幕」不认 SVG 图标，必须是 PNG（180×180 且不透明）；
      也读不了 manifest 里的 short_name，主屏名字只认 apple-mobile-web-app-title。 -->
@@ -267,20 +267,73 @@
       <p class="empty-inline" id="cloud-books-empty">还没有连接的云端词库。</p>
     </div>
 
-    <!-- 让 Agent 帮你配置云端仓库 -->
-    <details class="card books-card settings-fold">
-      <summary class="settings-fold__summary">让 Agent 帮你配置云端仓库</summary>
-      <p class="card__desc">复制提示词发给 Agent，协助创建或维护私有云端仓库。</p>
-      <div class="field field--stack">
-        <label for="agent-prompt">发给 Agent 的提示词</label>
-        <textarea id="agent-prompt" rows="5" readonly spellcheck="false">请从 https://github.com/DrivingGodJ/word-drill/tree/main/skills/worddrill-assistant 安装并使用 worddrill-assistant Skill（不支持安装时，读取其中的 SKILL.md 并按说明执行）。帮我在自己的 GitHub 账号下创建或复用私有数据仓库（包含 data/words.json 和 progress.json），指导我配置 WordDrill 多设备同步，进度文件统一使用 progress.json，保留已有学习进度。以后我提供词表时，也请按这个 Skill 帮我手动加词。</textarea>
+    <section class="card books-card agent-prompts" aria-labelledby="agent-prompts-title">
+      <h2 class="card__title" id="agent-prompts-title">Agent 提示词</h2>
+      <p class="card__desc">点标题预览，或直接复制发给你的 Agent。</p>
+      <div class="agent-task" data-agent-task="local">
+        <details>
+          <summary>
+            <strong>创建本地词库</strong>
+            <span>生成离线可用的 JSON 导入包。</span>
+          </summary>
+          <div class="field field--stack">
+            <textarea id="agent-prompt-local" rows="7" aria-label="创建本地词库提示词" readonly spellcheck="false">请用我提供的单词或资料制作 WordDrill 本地词库。缺少素材时先问我。只在本地生成文件，无需 GitHub 账号，不上传资料。
+按 https://github.com/DrivingGodJ/word-drill/blob/main/docs/LOCAL-WORDBOOK-GUIDE.zh-CN.md 整理词条，去重并补全释义、双语例句及“拼写”或“只认”标签。保留已有词条 ID 和进度。
+交付完整的 worddrill-wordbook v1 JSON 导入包，包含 book、vocabulary 和 progress。用同仓库的 python3 scripts/check-local-wordbook.py 词库文件.json 校验实际文件，报告词数与校验结果，并告诉我如何在「词库 → 本地词库 → 导入词库」中导入。</textarea>
+            <a href="https://github.com/DrivingGodJ/word-drill/blob/main/docs/LOCAL-WORDBOOK-GUIDE.zh-CN.md" target="_blank" rel="noopener noreferrer">本地词库指南 ↗</a>
+          </div>
+        </details>
+        <button class="btn btn--sm" type="button" aria-label="复制创建本地词库提示词" aria-controls="agent-prompt-local">复制</button>
+        <p class="hint" role="status" aria-live="polite"></p>
       </div>
-      <div class="btn-row">
-        <button class="btn btn--primary" id="btn-copy-agent-prompt" type="button">复制给 Agent 的提示词</button>
-        <a class="btn btn--ghost" href="https://github.com/DrivingGodJ/word-drill/tree/main/skills/worddrill-assistant" target="_blank" rel="noopener noreferrer">查看 Skill</a>
+      <div class="agent-task" data-agent-task="cloud">
+        <details>
+          <summary>
+            <strong>创建云端词库</strong>
+            <span>用 GitHub 私有仓库同步词库和进度。</span>
+          </summary>
+          <div class="field field--stack">
+            <textarea id="agent-prompt-cloud" rows="7" aria-label="创建云端词库提示词" readonly spellcheck="false">请从 https://github.com/DrivingGodJ/word-drill/tree/main/skills/worddrill-assistant 安装并使用 worddrill-assistant Skill。无法安装时直接读取 SKILL.md 的“创建数据仓库与配置同步”部分。
+在我自己的 GitHub 账号下创建或复用私有数据仓库。先确认词表来源，准备或核验 data/words.json，检查已有的 progress.json。保留已有词条 ID 和学习进度，禁止用空数据覆盖原文件。
+给我仓库地址，指导我在 WordDrill「词库 → 连接云端仓库」中测试连接、连接并同步，核对多设备进度。令牌只由我在应用内填写，不要在聊天中索取或输出。</textarea>
+            <a href="https://github.com/DrivingGodJ/word-drill/blob/main/skills/worddrill-assistant/SKILL.md#创建数据仓库与配置同步" target="_blank" rel="noopener noreferrer">云端配置指南 ↗</a>
+          </div>
+        </details>
+        <button class="btn btn--sm" type="button" aria-label="复制创建云端词库提示词" aria-controls="agent-prompt-cloud">复制</button>
+        <p class="hint" role="status" aria-live="polite"></p>
       </div>
-      <p class="hint" id="agent-copy-status" role="status" aria-live="polite"></p>
-    </details>
+      <div class="agent-task" data-agent-task="add">
+        <details>
+          <summary>
+            <strong>向云端词库加词</strong>
+            <span>追加指定单词，保留原有进度。</span>
+          </summary>
+          <div class="field field--stack">
+            <textarea id="agent-prompt-add" rows="7" aria-label="向云端词库加词提示词" readonly spellcheck="false">请按 https://github.com/DrivingGodJ/word-drill/tree/main/skills/worddrill-assistant 中 SKILL.md 的“手动加入指定词”流程，向我指定的 WordDrill 私有云端词库加词。若缺少目标仓库或单词清单，先问我。
+只处理本次指定的词，查重并核对释义、词性和双语例句。先预演，再按授权提交并回读核验。保留已有词条 ID，不改 progress.json，不新建仓库。告诉我新增、重复和补标签的词数及同步方法。</textarea>
+            <a href="https://github.com/DrivingGodJ/word-drill/blob/main/skills/worddrill-assistant/SKILL.md#手动加入指定词" target="_blank" rel="noopener noreferrer">手动加词指南 ↗</a>
+          </div>
+        </details>
+        <button class="btn btn--sm" type="button" aria-label="复制向云端词库加词提示词" aria-controls="agent-prompt-add">复制</button>
+        <p class="hint" role="status" aria-live="polite"></p>
+      </div>
+      <div class="agent-task" data-agent-task="public">
+        <details>
+          <summary>
+            <strong>提交公开词表</strong>
+            <span>投稿到公共仓库，合并后供大家下载。</span>
+          </summary>
+          <div class="field field--stack">
+            <textarea id="agent-prompt-public" rows="7" aria-label="提交公开词表提示词" readonly spellcheck="false">请帮我向 DrivingGodJ/worddrill-wordlists 提交公开词表，按 https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md 操作。
+先核对我提供的词表、来源和公开分发授权。只提取可公开的词条，排除个人信息、学习进度、令牌和私有仓库信息。生成 wordlists/&lt;deck-id&gt;.json，在 index.json 登记词数和字节数，运行 python3 scripts/check-wordlists.py。
+先给我看待公开文件、授权依据和校验结果。经我确认后再推送到公开 Fork，在 WordDrill 实测拉取，然后向原仓库提交 Pull Request，返回 PR 链接。不要直接合并。</textarea>
+            <a href="https://github.com/DrivingGodJ/worddrill-wordlists/blob/main/docs/GUIDE.zh-CN.md" target="_blank" rel="noopener noreferrer">公开词表投稿指南 ↗</a>
+          </div>
+        </details>
+        <button class="btn btn--sm" type="button" aria-label="复制提交公开词表提示词" aria-controls="agent-prompt-public">复制</button>
+        <p class="hint" role="status" aria-live="polite"></p>
+      </div>
+    </section>
   </section>
 
   <!-- ============ 单词列表 ============ -->
@@ -700,6 +753,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/ts-fsrs-5.4.2.js"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
